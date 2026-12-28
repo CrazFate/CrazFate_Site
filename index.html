@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Мир CrazFate</title>
+<meta name="claude:search" content="Интерактивная скетч-карта выдуманного города с четырьмя комнатами из жизни CrazFate. Нажимайте на места и предметы, читайте переписки и ищите пасхалки.">
+<link href="https://fonts.googleapis.com/css2?family=Neucha&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#eef1ee;--ink:#22252b;--water:#9cc3d5;--mark:#ffd23f;--card:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--paper:#1c2029;--ink:#e8e6df;--water:#35607a;--mark:#8a6d0b;--card:#262b36;color-scheme:dark}}
+:root[data-theme=dark]{--paper:#1c2029;--ink:#e8e6df;--water:#35607a;--mark:#8a6d0b;--card:#262b36;color-scheme:dark}
+body{margin:0;background:var(--paper);color:var(--ink);font:20px/1.4 Neucha,cursive}
+main{max-width:1000px;margin:auto;padding:8px}
+h1,h2{font-family:'Pixelify Sans',monospace;margin:.2em 0}
+h1{font-size:2.4rem;cursor:pointer}
+svg{display:block;width:100%;height:auto;filter:drop-shadow(0 0 18px #4ade80)}
+svg polygon{fill:#fff3d6;stroke:#2f5d46;stroke-width:1;stroke-linejoin:round}
+svg .land{fill:#9be36d;stroke:#72c24d}svg .river{fill:#48cfe8;stroke:none}svg .road{fill:#ffd66b;stroke:#e8a93a}
+svg .flame{fill:url(#fire);stroke:#15803d;stroke-width:6}
+svg .tongue{fill:#4ade80;transform-box:fill-box;transform-origin:50% 100%;animation:flick 2.4s ease-in-out infinite alternate}
+svg .front{opacity:.75;pointer-events:none}
+@keyframes flick{33%{transform:scale(1.02,.97) skewX(2deg)}66%{transform:scale(.98,1.03) skewX(-2deg)}}
+@media (prefers-reduced-motion:reduce){svg .tongue{animation:none}}
+svg .spark{fill:#4ade80;animation:up 3s ease-in infinite}
+@keyframes up{to{transform:translateY(-40px);opacity:0}}
+@media (prefers-reduced-motion:reduce){svg .spark{animation:none}}
+svg .place polygon{fill:var(--c);stroke:#fff;stroke-width:1.5}svg .win,svg .place .win{fill:#ffd37a;stroke:none}
+svg .lamp{fill:#ffab3d}svg .glow{stroke:#ffc46b;stroke-width:2;opacity:.55;stroke-linecap:round}
+svg text{fill:#14381f;font:26px Neucha,cursive;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:6}
+.place{cursor:pointer;outline:none}
+.place:hover,.place:focus{filter:brightness(1.3) drop-shadow(0 0 8px var(--c))}
+button{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-radius:10px 4px 12px 5px;padding:6px 14px;margin:4px 4px 4px 0;cursor:pointer;box-shadow:3px 3px 0 var(--ink)}
+button:active{transform:translate(3px,3px);box-shadow:none}
+dialog{width:min(560px,92vw);max-height:85vh;background:var(--card);color:var(--ink);border:3px solid var(--ink);border-radius:12px 6px}
+dialog::backdrop{background:#0008}
+.slot{border:2px dashed var(--ink);padding:10px;margin:10px 0}
+.msg{background:var(--paper);border-radius:12px;padding:6px 12px;margin:6px 0;width:fit-content;max-width:85%}
+.me{margin-left:auto;background:var(--mark)}
+#say{min-height:2.8em;font-weight:bold}
+html,body{height:100%;overflow:hidden;background:#0b2418}
+main{position:fixed;inset:0;max-width:none;padding:0}
+#view{position:absolute;inset:0;overflow:auto}
+#map{filter:none}
+header,#zoom,#score{position:fixed;z-index:2;color:#fff;text-shadow:0 1px 4px #000,0 0 8px #000;margin:0}
+header{top:calc(env(safe-area-inset-top,0px) + 8px);left:14px;right:14px;pointer-events:none}
+header h1{pointer-events:auto;width:fit-content}header p{margin:0}
+#zoom{right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);text-shadow:none}
+#score{left:14px;right:130px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);pointer-events:none}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="logo">CrazFate</h1>
+<p>Почти настоящий Днепр. Нажми на место, внутри нажимай на всё подряд.</p></header>
+<p id="zoom"><button onclick="zoom(.8)" aria-label="Отдалить">−</button><button onclick="zoom(1.25)" aria-label="Приблизить">+</button></p>
+<div id="view"><svg id="map" style="width:100%;height:100%;border:0;border-radius:0;max-width:none;background:none" aria-label="Большая карта мира CrazFate в форме огонька"></svg></div>
+<script>
+{const F='M330 10C320 110 400 120 440 170C460 150 470 120 465 90C540 160 590 290 580 420C570 580 450 692 300 692C150 692 20 590 20 430C20 330 70 260 120 190C120 250 140 280 170 290C160 170 270 130 330 10Z';
+// МЕСТА: [комната, название, цвет, x, y]. Новая история = новая строка.
+const PLACES=[['home','Берлога с ПК','#7c4fe0',580,890],['work','Ресепшен','#0f8f88',940,940],['tram','Трамвай сна','#d9363e',600,1100],['street','Улица гуляний','#1f9d55',880,1180],
+['game','Жясть-game','#e8590c',1000,750],['grib','Подгрибочники','#a0522d',340,900],['soon','Скоро история','#8a93a3',1130,1130],['soon','Скоро история','#8a93a3',640,1420]];
+const A=innerWidth/innerHeight,W=Math.max(1440,1200*A),H=Math.max(1200,W/A),sx=W/1440,RX=540*sx;
+map.setAttribute('viewBox',`${720-W/2} ${1060-H/2} ${W} ${H}`);
+const poly=(p,c='',f='')=>`<polygon class="${c}" ${f?`style="fill:${f}"`:''} points="${p.join(' ')}"/>`;
+const box=(x,y,a,b,h,f,w)=>{const c=(u,v,z=0)=>[x+(u-v)*30,y+(u+v)*17-z].join();let s=poly([c(-a,b),c(a,b),c(a,b,h),c(-a,b,h)],'',f)+poly([c(a,-b),c(a,b),c(a,b,h),c(a,-b,h)],'',f)+poly([c(-a,-b,h),c(a,-b,h),c(a,b,h),c(-a,b,h)],'',f);
+if(w)for(let z=8;z<h-6;z+=15)for(let u=-a+.12;u<a-.2;u+=.45)s+=poly([c(u,b,z),c(u+.2,b,z),c(u+.2,b,z+7),c(u,b,z+7)],'win');return s};
+const tree=(x,y)=>`<path d="M${x} ${y}v-8" stroke="#7a5230" stroke-width="3"/><circle cx="${x}" cy="${y-14}" r="9" fill="#2f9e44"/>`;
+const fire=(k,c,d)=>`<g transform="translate(${720-300*k} ${1660-692*k}) scale(${k})"><path class="tongue" style="fill:${c};animation-delay:-${d}s" d="${F}"/></g>`;
+const river=x=>1300+(x-720)*.567;
+let ground='',list=[];
+for(let k=1;k<99;k++)for(let d=-Math.ceil(RX/30);d<=RX/30;d++){if((k+d)&1)continue;
+const x=720+d*30,y=k*17,i=(k+d)/2,j=(k-d)/2;if(((x-720)/RX)**2+((y-1100)/400)**2>1)continue;
+const wet=Math.abs(y-river(x))<85,road=((i%6+6)%6==0)||((j%6+6)%6==0),park=(Math.floor(i/6)*7+Math.floor(j/6)*3)%5==0;
+const near=PLACES.some(p=>Math.abs(x-p[3])/30+Math.abs(y-p[4])/17<4);
+ground+=poly([[x,y-17],[x+30,y],[x,y+17],[x-30,y]],wet?'river':road?'road':'land');
+if(wet||road||near||(x>710&&x<900&&y>730&&y<880))continue;
+const r=(i*37+j*53&1023)%41;
+if(park||r<5)list.push([y,tree(x-9,y+2)+tree(x+10,y+7)]);else list.push([y,box(x,y,.34,.34,14+r+(r>36?30:0),'',r>26)])}
+for(const[id,name,col,x,y]of PLACES){const soon=id=='soon';
+let s=id=='street'?box(x,y,1.5,1.5,6,col)+box(x,y,.08,.08,60,col)+box(x,y,.3,.3,10,'#ffd23f')+tree(x-40,y)+tree(x+40,y)+tree(x,y+22):id=='tram'?box(x,y,1.6,.45,30,col,1):box(x,y,soon?.8:1.5,soon?.8:1.5,soon?16:80,col,!soon);
+list.push([y+1,`<g class="place" tabindex="0" role="button" data-r="${id}" style="--c:${col}">${s}<text x="${x}" y="${y-(soon?32:id=='street'?84:id=='tram'?52:112)}">${name}</text></g>`])}
+list.push([800,box(780,800,.6,.6,190,'',1)+box(850,830,.6,.6,190,'',1)]);
+const rx=480,ry=river(480);list.push([ry,`<g fill="#8e3b45" stroke="#fff"><ellipse cx="${rx}" cy="${ry+8}" rx="48" ry="22"/><ellipse cx="${rx}" cy="${ry-14}" rx="48" ry="20"/></g>`]);
+for(let n=-4;n<=4;n++){const x=950-n*30,y=river(950)+n*17;list.push([y,box(x,y,.25,.5,14,'#e8e2d0')])}
+const s=ground+list.sort((a,b)=>a[0]-b[0]).map(a=>a[1]).join('');
+map.innerHTML=`<defs><linearGradient id="fire" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d9ff8a"/><stop offset=".45" stop-color="#5ee08a"/><stop offset="1" stop-color="#48cfe8"/></linearGradient></defs><g transform="translate(720 0) scale(${sx} 1) translate(-720 0)">${fire(2.4,'url(#fire)',0)}${fire(1.95,'#7ee86f',.4)}${fire(1.6,'#d9ff8a',.8)}</g>${s}<g class="front">${[180,330,480,640,800,960,1110,1260].map((u,i)=>{const x=720+(u-720)*sx;const y=1620-Math.abs(u-720)*.3,h=130+i%3*50;return `<path class="tongue" style="animation-delay:-${i*.3}s" d="M${x-70} ${y}C${x-90} ${y-h*.6} ${x} ${y-h*.6} ${x+10} ${y-h}C${x+20} ${y-h*.5} ${x+100} ${y-h*.5} ${x+70} ${y}Q${x} ${y+60} ${x-70} ${y}Z"/>`}).join('')}</g><text x="330" y="${river(330)+10}">река Днепр</text>`
+let z=1;
+window.zoom=function(k){const cx=(view.scrollLeft+view.clientWidth/2)/view.scrollWidth,cy=(view.scrollTop+view.clientHeight/2)/view.scrollHeight;
+z=Math.min(4,Math.max(1,z*k));map.style.width=map.style.height=z*100+'%';
+view.scrollTo(cx*view.scrollWidth-view.clientWidth/2,cy*view.scrollHeight-view.clientHeight/2)}
+if(A<.8)zoom(1.8);}
+</script>
+<p id="score" aria-live="polite"></p>
+</main>
+<dialog id="room"><h2 id="name"></h2><p id="text"></p><div id="items"></div><p id="say" aria-live="polite"></p><div id="extra"></div><button onclick="room.close()">Выйти на карту</button></dialog>
+<script>
+// НАПОЛНЕНИЕ: меняй тексты здесь. [имя предмета, фраза, id секрета]
+const ROOMS={
+home:{name:'Берлога с ПК',text:'Мониторы светят, стол грязный. Это не беспорядок, а файловая система.',
+items:[['Мониторы','На одном работа. На остальных то, что её заменяет.'],['Грязный стол','Археологи нашли слой прошлого вторника.'],['Кружка','誰もお茶としてあなたを暖めません。','tea']],
+extra:'<div class="slot"><b>Забытая переписка</b><div class="msg">ты спишь?</div><div class="msg me">нет, я компилируюсь</div><div class="msg">это как спать?</div><div class="msg me">только с ошибками</div></div><div class="slot">Здесь будет смешное видео</div>'},
+work:{name:'Работа за ресепшеном',text:'Приглушённый свет, чистые столы и ноутбук. Подозрительно чисто.',
+items:[['Ноутбук','Открыто 47 вкладок. Все очень важные.'],['Чистый стол','Ошибка: порядок не найден в берлоге, зато найден здесь.'],['Выключатель','Ярче не надо. Так лучше видно душу.']],
+extra:'<div class="slot">Здесь будет фото рабочего места</div>'},
+street:{name:'Улица гуляний',text:'Тут проходят прогулки без плана и мысли с планом.',
+items:[['Фонарь','Он видел всё, но молчит.'],['Лавочка','НХНД: не хочешь, не делай. Лавочка одобряет.','nhnd'],['Голубь','Курлык. (Перевод платный.)']],
+extra:'<div class="slot">Здесь будет голосовой стих CrazFate</div>'},
+tram:{name:'Трамвай сна',text:'Едешь и спишь. Остановка у каждого своя, обычно следующая.',
+items:[['Окно','Днепр проплывает мимо закрытых глаз.'],['Сиденье','Zzz… Ты проехал свою остановку.','sleep'],['Компостер','Щёлк. Один сон оплачен.']],
+extra:'<div class="slot">Здесь будет история о самой дальней поездке во сне</div>'},
+soon:{name:'Пустое место',text:'Здесь ещё нет истории. CrazFate пока её не рассказал.',items:[],extra:''}};
+const SECRETS={tea:'Чайная мудрость',nhnd:'Кодекс НХНД',sleep:'Конечная',logo:'Настырный палец'};
+let found=new Set();
+try{found=new Set(JSON.parse(localStorage.getItem('cf')||'[]'))}catch(e){}
+function draw(){score.textContent=`Секреты: ${found.size} из 4. `+[...found].map(k=>SECRETS[k]).join(', ')+(found.size==4?'. Ты знаешь слишком много!':'')}
+function unlock(k){if(!SECRETS[k])return;found.add(k);try{localStorage.setItem('cf',JSON.stringify([...found]))}catch(e){}draw()}
+function open_(id){const r=ROOMS[id];name_.textContent=r.name;text.textContent=r.text;say.textContent='';extra.innerHTML=r.extra;items.innerHTML='';
+r.items.forEach(([label,phrase,key])=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{say.textContent=phrase;unlock(key)};items.append(b)});room.showModal()}
+const name_=document.getElementById('name');
+document.querySelectorAll('.place').forEach(p=>{p.onclick=()=>open_(p.dataset.r);p.onkeydown=e=>{if(e.key=='Enter')open_(p.dataset.r)}});
+let taps=0;logo.onclick=()=>{if(++taps==5){logo.textContent='НХНД';unlock('logo')}};
+draw();
+</script>
+<style>
+#room{width:min(900px,96vw)}
+.scene{position:relative;width:min(100%,70vh);margin:auto}.scene>img{display:block;width:100%;border-radius:12px}
+.hot{position:absolute;transform:translate(-50%,-50%);width:36px;height:36px;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.hot:active{transform:translate(-50%,-50%) scale(.85);box-shadow:none}
+.hot::after{content:"";position:absolute;inset:12px;border-radius:50%;background:#ffd98a;box-shadow:0 0 0 2px #2a1c14,0 0 10px 3px #ffd98a;animation:pulse 2s infinite alternate}
+.hot:hover::after,.hot:focus-visible::after{inset:7px}
+@keyframes pulse{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.hot::after{animation:none}}
+#bubble{background:var(--mark);border-radius:14px;padding:8px 14px;min-height:1.4em}
+#note{white-space:pre-wrap;border:2px solid var(--ink);padding:10px;margin:8px 0}
+</style>
+<script>
+{const SRC="g/m1.webp";
+// ПРЕДМЕТЫ: [x, y на картинке 1024×1024, название, фраза]
+const HOT=[[548,515,'Я','Pizdosa.'],[665,395,'Главный монитор','Яркость: да. Глаза: уже нет.'],[820,478,'Второй монитор','Тут мультик идёт, а я как бы работаю.'],[358,428,'Выключенный монитор','Он не сломан. Он в отпуске.'],[270,580,'Ноутбук','Наклеек больше, чем свободного места.'],[600,505,'Клавиатура','Светится всеми цветами, печатает в основном заметки.'],[750,522,'Наушники','Надел, и мир поставлен на паузу.'],[498,612,'Кружка','誰もお茶としてあなたを暖めません。'],[490,785,'Плед','Портал в режим сна. Вход свободный, выход платный.'],[560,230,'Полка','Книги на месте. Свободное время не найдено.'],[495,138,'Коробка','Там всё «на всякий случай». Случай пока не настал.'],[380,330,'Цепочка','Висит с важным видом.'],[115,485,'Календарь','Дедлайн был вчера. Как всегда.'],[128,705,'Мусорка','Подозрительно чистая. Всё осталось на столе.'],[860,250,'Постеры на стене','Они устали. Я устал. Мы друг друга понимаем.']];
+const NOTES=['идея: сделать что-то великое\n(подробности в другом файле)','НЕ УДАЛЯТЬ\n\nне помню почему','список дел:\n1. разобрать список дел','pizdosa.\nконец отчёта.'];
+let n=0;
+window.look=i=>{bubble.textContent=HOT[i][2]+': '+HOT[i][3];if(i==7)unlock('tea');if(i==4)newNote()};
+window.newNote=()=>{note.textContent='Новый текстовый документ ('+(++n+346)+').txt\n\n'+NOTES[n%NOTES.length]};
+Object.assign(ROOMS.home,{text:'Нажимай на огоньки. Или на меня.',items:[],extra:
+'<div class="scene"><img src="'+SRC+'" alt="Изометрическая комната: я с кружкой у стола с мониторами">'+HOT.map((h,i)=>'<button class="hot" style="left:'+h[0]/10.24+'%;top:'+h[1]/10.24+'%" aria-label="'+h[2]+'" onclick="look('+i+')"></button>').join('')+'</div><p id="bubble" aria-live="polite">Pizdosa.</p><button onclick="newNote()">Открыть ещё одну заметку</button><div id="note">Заметок: бесконечность.</div>'})}
+</script>
+<style>
+.scene.wide{width:min(100%,100vh);overflow:hidden;border-radius:12px}
+.flake{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;opacity:.7;pointer-events:none;animation:fall linear infinite}
+@keyframes fall{from{top:-2%;transform:translateX(0)}to{top:100%;transform:translateX(30px)}}
+#dream{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#05070cee;color:#fff;font-size:2.5rem;opacity:0;transition:opacity .8s;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.flake{display:none}}
+</style>
+<script>
+{const SRC="g/m2.webp";
+// ПРЕДМЕТЫ: [x, y на картинке 1248×832, название, фраза]
+const HOT=[[590,470,'Окно трамвая','Отличное место, чтобы прислониться лбом и отключиться.'],[715,498,'Водитель','Он единственный тут не спит. Надеемся.'],[650,345,'Токоприёмник','Искрит бодрее, чем я по утрам.'],[630,172,'Горящие окна','Кто-то тоже ещё не лёг.'],[692,265,'Бельё','Сушится на морозе с верой в лучшее.'],[445,412,'Граффити','Современное искусство, вход бесплатный.'],[268,488,'Ржавый сарай','Внутри лежит что-то очень нужное с 1998 года.'],[962,462,'Лестница','Ведёт на крышу. Теоретически.'],[887,558,'Табличка','Расписание: трамвай придёт, когда придёт.'],[480,610,'Слякоть','Официальное четвёртое агрегатное состояние зимы.'],[542,720,'Труба','Секретный ход. Для очень маленьких.']];
+const STOPS=['«Почти дома»','«Где это я»','«Ещё пять минут»','«Конечная Вселенной»'];
+let n=0,busy;
+window.ride=i=>{bubble.textContent=HOT[i][2]+': '+HOT[i][3]};
+window.nap=()=>{if(busy)return;busy=1;dream.style.opacity=1;setTimeout(()=>{dream.style.opacity=0;busy=0;bubble.textContent='Проснулся на остановке '+STOPS[n++%STOPS.length]+'. Свою, конечно, проехал.';unlock('sleep')},2600)};
+const snow=Array.from({length:40},(_,i)=>'<span class="flake" style="left:'+(i*37%100)+'%;animation-duration:'+(5+i%6)+'s;animation-delay:-'+(i*1.7%9)+'s"></span>').join('');
+Object.assign(ROOMS.tram,{text:'Нажимай на огоньки. Или усни, как положено.',items:[],extra:
+'<div class="scene wide"><img src="'+SRC+'" alt="Красно-белый трамвай 1277 в зимнем дворе">'+snow+HOT.map((h,i)=>'<button class="hot" style="left:'+h[0]/12.48+'%;top:'+h[1]/8.32+'%" aria-label="'+h[2]+'" onclick="ride('+i+')"></button>').join('')+'<div id="dream">Zzz…</div></div><p id="bubble" aria-live="polite">Следующая остановка: сон.</p><button onclick="nap()">Уснуть</button>'})}
+</script>
+<style>
+.fly{position:absolute;width:5px;height:5px;border-radius:50%;background:#ffe9a0;box-shadow:0 0 8px 3px #ffd36a;pointer-events:none;opacity:0;animation:drift ease-in-out infinite}
+@keyframes drift{50%{opacity:.9;transform:translate(14px,-18px)}}
+@media (prefers-reduced-motion:reduce){.fly{display:none}}
+</style>
+<script>
+{const SRC="g/m3.webp";
+// ПРЕДМЕТЫ: [x, y на картинке 1248×828, название, фраза]
+const HOT=[[488,440,'Лавочка','НХНД: не хочешь, не делай. Лавочка одобряет.'],[620,140,'Большое дерево','Стоит тут дольше всех и никуда не спешит.'],[439,443,'Фонарь','Он видел всё, но молчит.'],[610,558,'Клумба','Красиво. Топтать нельзя, смотреть бесплатно.'],[438,322,'Переход','Посмотри налево, направо и на свою жизнь.'],[272,385,'Арка','Вход в тихое место. Пароль не нужен.'],[985,330,'Жёлтый домик','Тут всегда есть что-то, за чем «я только на минутку».'],[1005,438,'Человек с собакой','Главный в этой паре идёт впереди.'],[872,288,'Толпа','Все собрались. Никто не помнит зачем.'],[625,325,'Перекрёсток дорожек','Куда ни пойди, всё равно сделаешь круг.'],[458,670,'Труба','Ещё один секретный ход. Сеть растёт.']];
+const WALKS=['Прошёл круг. Потом ещё один, для науки.','Встретил голубя. Разошлись без конфликта.','Шёл на пять минут, вернулся через три часа.','Придумал гениальную мысль и тут же забыл.'];
+let n=0;
+window.stroll=i=>{bubble.textContent=HOT[i][2]+': '+HOT[i][3];if(i==0)unlock('nhnd')};
+window.walkOut=()=>{bubble.textContent=WALKS[n++%WALKS.length]};
+const flies=Array.from({length:22},(_,i)=>'<span class="fly" style="left:'+(14+i*37%72)+'%;top:'+(22+i*23%58)+'%;animation-duration:'+(4+i%5)+'s;animation-delay:-'+(i*1.3%7)+'s"></span>').join('');
+Object.assign(ROOMS.street,{text:'Гуляй по огонькам.',items:[],extra:
+'<div class="scene wide"><img src="'+SRC+'" alt="Вечерний бульвар с фонарями, лавочками и клумбой">'+flies+HOT.map((h,i)=>'<button class="hot" style="left:'+h[0]/12.48+'%;top:'+h[1]/8.28+'%" aria-label="'+h[2]+'" onclick="stroll('+i+')"></button>').join('')+'</div><p id="bubble" aria-live="polite">Вечер. Фонари горят. Можно никуда не спешить.</p><button onclick="walkOut()">Пройтись</button>'})}
+</script>
+<style>#viewer{width:min(820px,96vw)}#vbody img,#vbody video{display:block;max-width:100%;max-height:60vh;margin:auto;border-radius:8px}#vbody audio{width:100%}</style>
+<dialog id="viewer"><h2 id="vtitle"></h2><p id="vtext"></p><div id="vbody"></div><button onclick="viewer.close()">Назад в комнату</button></dialog>
+<script>
+{const S={"0": ["Это я", ["g/m4.webp", "g/m5.webp", "g/m6.webp", "g/m7.webp"]], "1": ["Комиксы с паяльником", ["g/m8.webp", "g/m9.webp", "g/m10.webp", "g/m11.webp", "g/m12.webp", "g/m13.webp", "g/m14.webp", "g/m15.webp"]], "2": ["Мемы про сервер", ["g/m16.webp", "g/m17.webp", "g/m18.webp", "g/m19.webp", "g/m20.webp", "g/m21.webp"]], "3": ["Архив старых версий", ["g/m22.webp", "g/m23.webp", "g/m24.webp", "g/m25.webp"]], "4": ["Видео", ["g/m26.mp4", "g/m27.mp4"]], "5": ["Игры", ["g/m28.webp", "g/m29.webp", "g/m30.webp", "g/m31.webp", "g/m32.webp"]], "6": ["Треки", [["Кімнатний партизан", "g/m33.mp3"], ["Пустота в кладовке", "g/m34.mp3"], ["Цигарки Безсоння", "g/m35.mp3"]]], "7": ["За кружкой", ["g/m36.webp", "g/m37.webp", "g/m38.webp", "g/m39.webp", "g/m40.webp"]], "8": ["Режим сна", ["g/m41.webp", "g/m42.webp", "g/m43.webp", "g/m44.webp"]], "9": ["Полка с альбомами", ["g/m45.webp", "g/m45.webp", "g/m46.webp", "g/m47.webp", "g/m48.webp", "g/m49.webp"]], "10": ["Жизнь в коробке", ["g/m50.webp", "g/m51.webp", "g/m52.webp", "g/m53.webp", "g/m54.webp"]], "11": ["Зелёное пламя", ["g/m55.webp", "g/m56.webp", "g/m57.webp", "g/m58.webp"]], "12": ["Праздники", ["g/m59.webp", "g/m60.webp", "g/m61.webp", "g/m62.webp", "g/m63.webp"]], "13": ["Свалка", ["g/m64.webp", "g/m65.webp", "g/m66.webp"]], "14": ["Постеры на стене", ["g/m67.jpg", "g/m68.jpg", "g/m69.jpg", "g/m70.jpg"]]};
+let cur=0;const pos={};
+window.show=()=>{const a=S[cur][1],i=((pos[cur]||0)%a.length+a.length)%a.length,x=a[i];
+if(cur==6){vbody.innerHTML=a.map((t,n)=>'<button onclick="play('+n+')">'+t[0]+'</button>').join('')+'<audio id="player" controls></audio>';return}
+vbody.innerHTML=(x.endsWith('.mp4')?'<video controls playsinline src="'+x+'"></video>':'<img src="'+x+'" alt="'+S[cur][0]+'">')+'<button onclick="step(-1)">‹ Назад</button><button onclick="step(1)">Дальше ›</button> '+(i+1)+' из '+a.length};
+window.step=d=>{pos[cur]=(pos[cur]||0)+d;show()};
+window.play=n=>{player.src=S[6][1][n][1];player.play()};
+const base=window.look;
+window.look=i=>{base(i);cur=i;vtitle.textContent=S[i][0];vtext.textContent=bubble.textContent;show();viewer.showModal()};
+viewer.addEventListener('close',()=>{vbody.innerHTML=''});
+ROOMS.home.text='Каждый огонёк что-то прячет. Открывай.'}
+</script>
+<style>.hot[data-v]::after{background:#ff5d5d;box-shadow:0 0 0 2px #fff,0 0 12px 4px #ff5d5d}#vbody a{display:block;width:fit-content;margin:12px auto;padding:10px 22px;border:2px solid var(--ink);border-radius:10px;background:#ff5d5d;color:#fff;text-decoration:none;font-size:1.3em}</style>
+<script>
+{// ВИДЕО В ПАРКЕ: номер точки → ID ролика на YouTube
+const YT={0:'HCBc9AFtgKQ',1:'3XjxJHCVdBk',2:'zY3KGJ0zzLE',3:'9nhFdXrJZH8',5:'eq3flGxErg0',6:'wfUfI6ic7Hw',7:'l5JXAGRJoKA'};
+const base=window.stroll;
+window.stroll=i=>{base(i);if(!YT[i])return;vtitle.textContent=bubble.textContent.split(':')[0];vtext.textContent=bubble.textContent;vbody.innerHTML=window.claude?'<a href="https://youtu.be/'+YT[i]+'" target="_blank" rel="noopener">▶ Смотреть на YouTube</a>':'<iframe src="https://www.youtube.com/embed/'+YT[i]+'?playsinline=1" title="Видео" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';viewer.showModal()};
+ROOMS.street.extra=ROOMS.street.extra.replace(/onclick="stroll\((0|1|2|3|5|6|7)\)"/g,'data-v $&');
+ROOMS.street.text='Гуляй по огонькам. За красными прячутся видео.'}
+</script>
+<style>.story{white-space:pre-wrap;text-align:left;max-height:55vh;overflow:auto}</style>
+<script>
+{// СНЫ: номер точки в трамвае → [название, текст]
+const DREAMS={
+0:['Сон: встретил ту самую',`Иду по городу, ничего не предвещало неожиданных событий.
+Но вдруг в один момент я в тел её свою знакомую... Которая живёт в другой стране.
+Я был поражён её красотой, чёрными длинными волосами шолковистыми. Глазами что завараживают тебя.
+
+Как говориться сердечко йокнуло.
+
+Мы с ней общались прогуливаю по улицам города. Как-то зашла тема про моего друга который себе купил мощный пк. И я говорю и показуючи что могу купить даже несколько, но не вижу в этом смысла.
+Был очень рад что она не повелась когда я хвастался деньгами для того чтоб узнать интиресн я ли деньги.
+
+В моей голове было щастье от этого.
+А её нежная улыбка меня ещё сильнее заставила радоваться.
+
+И так мы дальше гуляем и я просыпаюсь от будильника....
+
+Очень обидно стало. Но сердечко и реально мире тоже йокнуло.
+
+Может это и есть любовь....`],
+3:['Сон: игровой движ',`Мы с богданон записались на какой-то  игровой движ.
+Полненькая милае женщина с нами пообщалась и все рассказывала.
+
+Дальше мы в городе уселись вокруг неё много людей.
+
+Мы с Бодей рядом он сидит я лежу.
+(на животе).
+С моей стороны пусто, а с Бодено чуть подальше есть люди.
+И мы слушаем. 
+
+Издалика вижу как идёт девушка (внешка как Миланы). Она радостная подходит комне и рассказывает, что она взяла два дня выходных. И очень не принуждено ведёт беседу с радостной улыбкой. И вовремя этого ложет руку на копчим мне.
+Я нормально реагирую, через секунду целует рядом.
+Бросает в короткую дрож от неожиданности.
+Просыпаюсь...`],
+8:['Сон: ящик в магазине',`Пришёл в магазин с ключем и номером от ящика хожу ищю ящик. Не нахожу и спрашиваю у людей где такой ящик они мне отвечают. Воле продавцов там. Я говорю спасибо и подхожу туда. А там рядом с ящиком девушка из другого сна но с той же темой. Она мила здоровается и с добротой относится ко мне. Я отрываю но там пусто. А она говорит сейчас собираем тебе. А теперь пояснение это блюдо на тарелке в ящике должно было быть. Она в фартухе с растегнутым карманом по середине где лежат тарелки. И я решаю ей помочь с етим чтоб ускорить процесс. И засовую туда руку и достаю тарелку ю, а в этот момент она смотрит в сторону и смущается. А её колега девушка подкалывает. Что она такая стишняшка.
+И я потом понимаю. Что слишком прямо подецствовал. Но она не злится и не против. А я уже рядом с ней сижу она облакачивается на меня. И начинает разговоривать со мной. И тут та самая колега подруга говорит. Не велись она так со всеми парнями ведёт себя. А потом она смотрит на меня со смущеным взглядом. Потому что это не правда. Но в я не переживаю ни о чем. И тут под конец она мне что-то рассказывала. И я начинаю рассказывать, а она с интересом смотрит на меня. Но тут будильник и я  такой плак-плак ещё бы чичуть я бы больше узнал.
+Эта девушка не ты и никто из тех кого я знаю или видел. Но то что я увидел продолжение первого сна с ней. Я даже чичуть под забыл но знаю что это второй раз она снится. Кто же она такая мне теперь интересно. Может и сегодня присниться. В этот раз постораюсь разглядеть внешность. Но что я знаю это то что у неё в внутри. Я про то что она добрая, заботливая..... Дальше думаю нет смысла продолжать. А вот внешность вообще не запоминал. Хотя у неё как у тебе по длине волосы. Силуэт светлый.`],
+5:['Сон: где мы',`Сон где мы с девочкой гуляем. Хотя сначала все мешает и не даёт с ней подольше погулять. Хотя потом наконец-то мы встречаемся и начинаем гулять и общаться. В конце обнимашки. Хоть мы мало погуляли, но зато все нормально.
+Продолжение сна хотя я не просыпался. Я встретился с твоим парнем.... И он спрашивает заберёшь её.`],
+6:['Сон: мак',`Вова привел меня в мак чтоб устроиться я не против потом мы сразу начали работать. Я мыл полы потом собирал ягоди в посудку. Потом мы такие с вовкой нашли одияло и прилегли полижатт и я такой говорю продолжаем работу. Приходит к нам в ночную смену жешина 30-40лет и роняет то что я собирал она извенилась и посоветовала складывать в другое место. Быстрая перемотка времени добавляется девушка нас стригут отмывают и мы на виходе в форме) . На карпаративе я в костюме, а Вова на кухне мне от етого грусно, но Вова веселыйговорит говорит все нормальо и дает попробывать еду, а я ему в ответ без тебя ничево бы не было. Потом мы стой девушкой в двоем сриди холодильников стоим я спрашую что случилось мне она отвечает заболела. Я спрашиваю как так получилось. Она в ответ по целовалась стобой. Я: Я когда ето произошло?. Она в ответ Я думала ты можешь целоваться с кем угодно. Сон резко заканчивается и я просыпаюсь.`]};
+const GAME=`ЖЯСТЬ-GAME: мнём банки
+
+Меню: играть, настройки (музыка и звуки), статистика, достижения, гардероб со скинами банок, выход.
+
+Игра: мять банку с 8 сторон (хитбокс и текстура меняются), трясти телефоном или мышкой (банка вздувается, есть шанс взрыва), взрыв в планах.
+
+Бонусы: счётчик сломанных и повреждённых, уровни, персонаж, который выскакивает и рассказывает истории.
+
+Статистика: уничтоженные и повреждённые банки, время в игре, просмотры рекламы, скины, встречи.
+
+Графика: банка и 8–10 деформаций, фоны с приколами, значки меню.
+
+Звук: lo-fi 3–5 треков, мятие 3–10, взбалтывание 2–5, кнопки.`;
+const open=(t,x)=>{vtitle.textContent=t;vtext.textContent='';vbody.innerHTML='<div class="story"></div>';vbody.firstChild.textContent=x;viewer.showModal()};
+const ride=window.ride,nap=window.nap,look=window.look;let k=0;
+window.ride=i=>{ride(i);if(DREAMS[i])open(...DREAMS[i])};
+window.nap=()=>{if(dream.style.opacity==1)return;nap();setTimeout(()=>{const a=Object.values(DREAMS);if(room.open)open(...a[k++%a.length])},2700)};
+window.look=i=>{look(i);if(i!=5)return;const d=document.createElement('details');d.innerHTML='<summary>Моя игра: Жясть-game</summary><div class="story"></div>';d.lastChild.textContent=GAME;vtext.append(d)};
+ROOMS.tram.extra=ROOMS.tram.extra.replace(/onclick="ride\((0|3|5|6|8)\)"/g,'data-v $&');
+ROOMS.tram.text='За красными огоньками сны. Или нажми «Уснуть».'}
+</script>
+<script>
+ROOMS.game={name:'Жясть-game',text:'Моя игра про банки: проектный документ.',items:[],extra:'<div class="story">'+`Структура:
+
+Главное меню:
+1. Взаимодействие:
+играть;
+ * переносит нас на игровую сцену.
+выход;
+ * закрывает игру.
+настройки;
+ * громкость музыки.
+ * громкость звуков.
+статистика;
+ * количество уничтоженых банок.
+ * количество повреждёных банок.
+ * проведеное время в игре.
+ * количество просмотрено рекламы.
+ * количество открытых скинов.
+ * количество встреч (засчитывается только при взаимодействие, если просто видел но не взаимодействовал, то не засчитывается)
+достижения
+ * класика
+гардероб;
+ * скины банок
+
+Игровой процесс:
+1. Взаимодействие:
+мятия;
+ * изменение размера хитбокса.
+ * изменение текстуры с актуальностью взаимодействия.
+ * конечный результат, при котором взаимодействие с процессом мятие завершается.
+трясти;
+ * через телефон или руками (мышкой).
+ * текстура чутка раздувается.
+ * шанс на брак, и будет взрыв.
+взорвать; (в планировании)
+ *
+ *
+ *
+2. Бонусы
+счётчик сломанных, поврежденых и т.д..
+простая система уровней
+приколы (такие как выскакивающий персонаж и рассказывающий историю и т.д.)
+
+Текстуры:
+объект (банка);
+ * основная.
+ * 8-10 диформацый от мятия.
+ * сделать скриптом (вздутие).
+задний фон;
+ * от 3 до X.
+ * анимированые "приколы".
+ - значки интерфейса;
+ * настройки.
+ * играть.
+ * достижения.
+ * статистика.
+ * выход.
+ *...
+
+Реализация:
+мятие банки;
+ * есть объект, у которого есть 8 сторонке взаимодействие. Это для того, чтоб добавить эффект погружения. Зависимости от стороны меняется по определённому текстура, при последующем взаимодействия с той же стороны она плавно меняется с точки взаимодействии до конечного результата. Если пользователь меняет точку взаимодействия то просто меняется позиция с кокой будет продолжать меняться текстура. Реализовать это можно разными путями.
+У меня сейчас два варианта:
+использовать if (проще).
+использовать 8 областей (чутка сложнее).
+ * звуковое сопровождение.
+реализация вздутия будет работать таким образом: у нас есть объект который мы тресем и есть анимация тряски при самой тряски. После этого объект находится под давлением. Мы просто увеличиваем текстуру. И добавляем небольшую пульсация для эффекта.
+Реализация:
+использовать входные данные с аксерелометра телефона для траски и сделать альтернативный вариант тряскоц объекта.
+Первое, данные самого датчика которые мы обрабатываем и згладуем.
+Второе, мы снимаем данные с места нахождения объекта.
+Вздутия после тряски появляется, тоесть накладывается на объект сначала розширение, а потом анимация.
+
+Музыка и звуки:
+музыка;
+ * lo-fi 3-5.
+звуки;
+ * звук мятие от 3-10.
+ * звук збалтывания 2-5.
+ * звук кнопок.`+'</div>'};
+</script>
+<style>
+#room>button{position:absolute;top:8px;right:8px;margin:0;z-index:5}
+#room h2{margin-right:170px}
+.scene{width:min(100%,62vh)!important}.scene.wide{width:min(100%,93vh)!important}
+.scene~#bubble,.scene~#note,.who #bubble{display:none}
+.bar{position:absolute;top:6px;left:6px;z-index:3;display:flex;flex-wrap:wrap}.bar button{font-size:.85em;padding:3px 10px}
+.cloud{position:absolute;z-index:4;width:max-content;max-width:min(260px,70%);transform:translate(-50%,-100%);background:#fff;color:#22252b;border:3px solid #2a1c14;border-radius:24px;padding:8px 14px;box-shadow:3px 4px 0 #0006;white-space:pre-wrap;line-height:1.25;cursor:pointer;animation:pop .25s ease-out}
+.cloud.below{transform:translate(-50%,0)}
+.cloud::after,.cloud::before{content:"";position:absolute;left:50%;bottom:-16px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid #2a1c14}
+.cloud::before{bottom:-30px;width:6px;height:6px}
+.cloud.below::after{bottom:auto;top:-16px}.cloud.below::before{bottom:auto;top:-30px}
+@keyframes pop{from{opacity:0;scale:.6}}
+@media (prefers-reduced-motion:reduce){.cloud{animation:none}}
+#vtext:not(:empty){background:var(--mark);border-radius:22px;padding:10px 16px}
+</style>
+<script>
+{// ОБЛАЧКА: реплики и заметки всплывают поверх картинки, кнопки плавают сверху
+let x=50,y=30,timer;
+extra.addEventListener('click',e=>{const h=e.target.closest('.hot');if(h){x=parseFloat(h.style.left);y=parseFloat(h.style.top)}},true);
+const say_=(scene,text)=>{let c=scene.querySelector('.cloud');if(c)c.remove();c=document.createElement('div');c.className='cloud'+(y<40?' below':'');c.textContent=text;c.style.left=Math.max(30,Math.min(70,x))+'%';c.style.top=(y<40?y+7:y-7)+'%';c.onclick=()=>c.remove();scene.append(c);const pan=scene.parentNode;if(pan.classList.contains('big')){c.classList.add('below');c.style.left=(pan.scrollLeft+pan.clientWidth/2)/scene.offsetWidth*100+'%';c.style.top=(pan.scrollTop+40)/scene.offsetHeight*100+'%'}clearTimeout(timer);timer=setTimeout(()=>c.remove(),Math.max(5000,text.length*90))};
+new MutationObserver(()=>{const scene=extra.querySelector('.scene');if(!scene||extra.querySelector('.bar'))return;
+const bar=document.createElement('div');bar.className='bar';bar.append(...extra.querySelectorAll(':scope>button'));const pan=document.createElement('div');pan.className='pan';scene.before(bar,pan);pan.append(scene);
+bar.addEventListener('click',()=>{x=50;y=45});
+extra.querySelectorAll('#bubble,#note').forEach(el=>new MutationObserver(()=>say_(scene,el.textContent)).observe(el,{childList:true}))}).observe(extra,{childList:true})}
+</script>
+<style>#album img{display:block;width:100%;border-radius:8px;margin:8px 0}.story{white-space:pre-wrap}</style>
+<script>
+{const A=[["31.10.2024", "Хэллоуин", "👻 С Днём Хэллоуина, друзья! 🎃\n\nПусть сегодня в воздухе витают не только привидения, но и весёлое настроение! Это отличный повод примерить яркий костюм, пошалить и добавить немного магии в повседневность. ✨\n\n🔮 Не бойся выходить за рамки – ведь даже самые жуткие вызовы могут оказаться скрытой возможностью.\n🎃 Будь как фонарь из тыквы – свети в темноте, даже если вокруг странные вещи!\n👀 Оставь страхи за порогом – смелость всегда круче любого монстра.\n\nНаслаждайся ночью чудес и таинств, ведь иногда маленькая доля волшебства – именно то, что нужно. Сладкого и страшного Хэллоуина! 🍬💀", [1, 2, 3, 4, 5]], ["01.12.2024", "Осень ушла", "Осень ушла, оставив за собой шуршание листьев, и теперь зима на санях мчится. \nИ всё вокруг превращается в сказку: треск снега под ногами, яркие огоньки на окнах и горячее напитки.\n\n✨ Это пора смотреть, кто быстрее пробуксует на льду, и запасаться носками XXL, чтобы можно было натянуть их прямо на батарею.\n⛄ Будь как снеговик: простым, добрым и всегда с морковкой (ну или хотя бы с улыбкой).\n🎄 Добавляйте в будни побольше уюта, мандаринок и волшебства.\n\nДавайте греться теплом друг друга и ловить маленькие зимние чудеса!\n\nПубликант: CrazFate-News\n\n", [6, 7, 8, 9, 10]], ["28.12.2024", "Перед Новым годом", "", [11, 12, 13, 14, 15]], ["31.12.2024", "Новый год", "🎉✨ С Новым годом, друзья! ✨🎉\n\n\nЭтот год был полон приключений, открытий и маленьких побед. Были моменты когда казалось, что всё слишком сложно, и моменты радости, когда всё складывалось как надо.\nПусть новый год принесёт вам ещё больше радости, вдохновения и тепла! ❤️\n\n✨ Что мы оставляем позади?\n\n- Неудачи, которые шли по пятам.\n- Трудности, которые преодолевали.\n- И всё то, что мешало сбываться нашим мечтам.\n\n✨ Что берём с собой?\n\n- Мечты, которые осуществим.\n- Друзей и близких, которых не забудем.\n- И, конечно, надежду и желание на все лучшее!\n\nПусть 2025 год принесёт светлые моменты, вдохновение и много радости. Мы благодарны за каждый день, который вы провели с нами, и за то, что вы такие замечательные. 🥰\n\nСчастливого Нового года! Пусть всё задуманное сбудется! 🎇\n\nПубликант: CrazFate-News", [16, 17, 18, 19, 20]], ["14.02.2025", "День влюблённых", "💖 С Днём всех влюблённых! 💖\n\nСегодняшний день — это не только про цветы, конфеты и валентинки, но и про тёплые чувства, заботу и искренность. Это день, когда можно напомнить себе и другим, как важно ценить моменты счастья, любить жизнь и окружать себя добром.\n\nЛюбовь бывает разной: к семье, друзьям, любимому делу, даже к уютным вечерам с чашкой чая. Так что, если у вас сегодня нет романтического свидания — ничего страшного! Самый главный человек, кого стоит радовать и баловать, — это вы сами.\n\nПусть этот день наполнит вас тёплыми эмоциями, искренними улыбками и приятными сюрпризами. И помните: любовь всегда рядом, стоит лишь открыть ей дверь. 💕✨", [21, 22, 23, 24, 25]], ["06.04.2025", "Апрельский альбом", "", [26, 27, 28, 29, 30]], ["13.04.2025", "Апрельский альбом", "", [31, 32, 34]], ["16.04.2025", "Апрельский альбом", "", [36, 38, 39, 40]], ["17.04.2025", "Апрельский альбом", "", [44, 45]], ["20.04.2025", "Апрельский альбом", "", [46, 47, 48, 49, 50]], ["26.04.2025", "Апрельский альбом", "", [51, 52, 53, 54, 55]], ["30.04.2025", "Апрельский альбом", "", [56, 57, 58, 59]], ["01.12.2025", "Снежок?", "Снежок?...\n\nЗима пришла как уныние, но расстраиваться ещё рановато...✨❄️\n\nГлавное, как и всегда, — настроение. Без него мы как рыбки в пруду: буль-буль-буль.🐠 \nНо рыбки мы не простые — все очень интересные и необычайные.\n\nНадеюсь, эта зима принесёт вам много тёплых, радостных эмоций.\nЧая много не бывает, как и носков потеплее. Хех… 🧦☕\n\nМечты сбываются, а время летит.\nВсе становимся взрослее: кто-то добился высот, кто-то набрался опыта, а у кого-то были шишки по пути.\nНо самое важное — чтобы каждый момент приносил радость, и прожитое время было вам по-настоящему приятно.\n\nДо Нового года ещё далеко, так что не спешите и просто наслаждайтесь теплом рядом со своими: близкими, друзьями, знакомыми...\n\nПриятной зимы ^^ ❄️💗\n\nПубликант: Павло", [61, 62, 63, 64, 65]], ["25.12.2025", "Мои вы грибочки", "Мои вы грибочки...\n\n- Как же давно это было.\n\nПомню, как когда-то был пенёк, а возле него начали появляться первые его обитатели — грибочки. За это время много чего происходило: знакомились 👋, ругались ⛈️, расставались 🍂 и просто были как одна маленькая грибная семья 🌲.\n\nОй, что-то меня понесло не туда... Хотелось бы поздравить всех — скоро уже будет Новый год 🎄. Так что давайте запасаться дождевой водой 💧 и дровишками для приготовления большого количества чая на всех ☕^^\n\nЭтот год скоро уйдёт, а вы можете даже и не заметить, грибочки ⏳. Вы же все хорошо провели этот год? Я вот не уверен, что хорошо... Но знаю, что следующий год сделаю лучшим🌟.\n\nОй-ой-ой.... Хотел сказать, что вы все, мои грибочки, уникальны, и я хочу увидеть, каких высот вы сможете добиться в следующем году 🏔️✨.\n\nПокушайте конфеток и наслаждайтесь временнем 🍬🍭.\n\nХотелось бы в сам Новый год выложить постик, но он не имел бы смысла, увы и ах 🕯️.\n\nP.S. Хотелось бы, как и раньше... 🕰️ \nАвтор: Паша 🍄", [66, 67, 68, 69, 70]]];
+window.album=i=>{const a=A[i];album_.innerHTML='<h3>'+a[0]+' · '+a[1]+'</h3><div class="story"></div>'+a[3].map(n=>'<img loading="lazy" src="g/'+n+'.webp" alt="'+a[1]+'">').join('');album_.querySelector('.story').textContent=a[2];album_.scrollIntoView({behavior:'smooth'})};
+ROOMS.grib={name:'Подгрибочники',text:'Наша грибная семья. Выбирай событие.',items:[],extra:'<div>'+A.map((a,i)=>'<button onclick="album('+i+')">'+a[0].slice(0,5)+(a[0].endsWith('2025')?".25":".24")+' '+a[1]+'</button>').join('')+'</div><div id="album_"></div>'}}
+</script>
+<style>#album_ .story{max-height:none;overflow:visible}</style>
+<style>.hot.date::before{content:attr(data-d);position:absolute;left:50%;top:27px;transform:translateX(-50%);font:12px/1.3 Neucha,cursive;background:#fff;color:#22252b;border:1.5px solid #2a1c14;border-radius:6px;padding:0 4px;white-space:nowrap}
+@media (max-width:600px){.hot.date::before{font-size:9px;padding:0 2px}}</style>
+<script>
+{// точки по порядку дат: [x, y] на картинке 1152×864
+const P=[[597,705],[195,525],[618,165],[498,440],[648,535],[300,322],[390,265],[415,548],[727,315],[808,378],[903,385],[815,295],[876,608],[982,598]];
+const buttons=ROOMS.grib.extra.match(/<button[^>]*>[^<]*<\/button>/g);
+const L=buttons.map(b=>b.replace(/<[^>]+>/g,''));
+window.grib=i=>{vtitle.textContent='Подгрибочники';vtext.textContent='';vbody.innerHTML='<div id="album_"></div>';viewer.showModal();album(i);viewer.scrollTop=0};
+ROOMS.grib.text='Нажми на грибочка с датой.';
+ROOMS.grib.extra='<div class="scene wide"><img src="g/house.webp" alt="Грибной дом в разрезе">'+L.map((l,i)=>{const [d,...n]=l.split(' '),p=P[i%P.length];return '<button class="hot date" data-d="'+d+'" aria-label="'+l+'" title="'+n.join(' ')+'" style="left:'+p[0]/11.52+'%;top:'+p[1]/8.64+'%" onclick="grib('+i+')"></button>'}).join('')+'</div>'}
+</script>
+<style>.nav{position:sticky;top:0;z-index:10;width:fit-content;margin:0 0 -44px auto;display:flex;gap:4px}.nav button{position:static!important;margin:0!important;white-space:nowrap}#viewer h2{margin-right:290px}#room h2{margin-right:190px}@media (max-width:600px){.nav{margin-bottom:4px}#viewer h2,#room h2{margin-right:0}}</style>
+<script>
+{// кнопки перехода всегда наверху
+const nav=d=>{const n=document.createElement('div');n.className='nav';n.append(d.querySelector(':scope>button'));d.prepend(n);return n};
+nav(room);
+const m=document.createElement('button');m.textContent='На карту';m.onclick=()=>{viewer.close();room.close()};nav(viewer).append(m)}
+</script>
+<script>
+{// дом-грибочек на карте
+const g=map.querySelector('[data-r="grib"]'),label=g.querySelector('text').outerHTML,K='stroke:#3a2418;stroke-width:3;stroke-linejoin:round';
+const dot=(x,y,a,b)=>`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" style="fill:#fff6e3"/>`;
+const win=(x,y)=>`<circle cx="${x}" cy="${y}" r="10" style="fill:#ffd37a;${K}"/><path d="M${x-10} ${y}h20M${x} ${y-10}v20" style="stroke:#3a2418;stroke-width:2"/>`;
+g.innerHTML=`<ellipse cx="340" cy="938" rx="70" ry="20" style="fill:#0003"/>
+<path d="M305 868Q308 905 292 935Q340 958 388 935Q372 905 375 868Z" style="fill:#f6e7c8;${K}"/>
+<path d="M327 945V916a13 15 0 0 1 26 0V945Z" style="fill:#8a5530;${K}"/>${win(312,902)}${win(368,902)}
+<path d="M250 868C252 830 290 802 340 802S428 830 430 868Q432 884 400 886Q340 896 280 886Q248 884 250 868Z" style="fill:#d9432f;${K}"/>
+${dot(294,845,14,10)}${dot(345,825,17,11)}${dot(392,850,13,10)}${dot(332,865,10,7)}${dot(272,870,7,5)}${dot(412,872,6,4)}${label}`}
+</script>
+<script>
+{// грибочек в стиле города: изометрические блоки, белые рёбра, жёлтые окна
+const g=map.querySelector('[data-r="grib"]'),label=g.querySelector('text');
+const c=(u,v,z)=>[340+(u-v)*30,900+(u+v)*17-z].join();
+const P=(p,f,k='')=>`<polygon class="${k}" style="${f?'fill:'+f:''}" points="${p.join(' ')}"/>`;
+const B=(a,h,z,f)=>P([c(-a,a,z),c(a,a,z),c(a,a,z+h),c(-a,a,z+h)],f)+P([c(a,-a,z),c(a,a,z),c(a,a,z+h),c(a,-a,z+h)],f)+P([c(-a,-a,z+h),c(a,-a,z+h),c(a,a,z+h),c(-a,a,z+h)],f);
+// прямоугольник на левой (L) или правой (R) грани
+const L=(a,u,z,w,h,f,k)=>P([c(u,a,z),c(u+w,a,z),c(u+w,a,z+h),c(u,a,z+h)],f,k),R=(a,v,z,w,h,f,k)=>P([c(a,v,z),c(a,v+w,z),c(a,v+w,z+h),c(a,v,z+h)],f,k);
+const W='#fff3d6',red='#d9432f';
+g.innerHTML=B(.85,56,0,W)+L(.85,-.55,14,.35,18,'','win')+L(.85,.25,14,.35,18,'','win')+L(.85,.25,38,.35,12,'','win')+R(.85,-.2,0,.45,30,'#8a5530')+R(.85,-.6,32,.3,14,'','win')
++B(1.65,22,56,red)+L(1.65,-1.2,62,.45,10,W)+L(1.65,.5,60,.35,9,W)+R(1.65,-.9,63,.4,10,W)+R(1.65,.7,60,.3,8,W)
++B(1.25,20,78,red)+L(1.25,-.3,83,.45,10,W)+R(1.25,-.6,83,.35,10,W)
++B(.7,16,98,red)+P([c(-.35,-.35,114),c(.15,-.35,114),c(.15,.15,114),c(-.35,.15,114)],W);
+label.setAttribute('y',748);g.append(label)}
+</script>
+<script>
+{// «Жясть-game»: банка из граней в стиле города
+const g=map.querySelector('[data-r="game"]'),label=g.querySelector('text'),N=16;
+const pt=(i,r,y)=>{const a=i*2*Math.PI/N;return[1000+Math.cos(a)*r,y+Math.sin(a)*r*.57].join()};
+const P=(p,f)=>`<polygon style="fill:${f}" points="${p.join(' ')}"/>`;
+const ring=(r1,y1,r2,y2,cols)=>{let s='';for(let i=0;i<N/2;i++)s+=P([pt(i,r1,y1),pt(i+1,r1,y1),pt(i+1,r2,y2),pt(i,r2,y2)],cols[Math.floor(i/(N/6))]);return s};
+const lid=(r,y,f)=>P(Array.from({length:N},(_,i)=>pt(i,r,y)),f);
+const silver=['#9aa5ad','#dfe6ea','#b8c2c9'],orange=['#b8430a','#f26a1b','#d9540f'],cream=['#e8c98a','#fff3d6','#f3ddb0'];
+g.innerHTML=ring(46,780,58,766,silver)+ring(58,766,58,736,orange)+ring(58,736,58,700,cream)+ring(58,700,58,668,orange)+ring(58,668,46,654,silver)
++lid(46,654,'#dfe6ea')+lid(37,655,'#b8c2c9')
++P(['990,648','1008,645','1016,655','998,659'],'#f4f7f9')+P(['997,650','1005,649','1009,654','1001,655'],'#7d8a93')
++P(['992,708','1010,708','1001,718','1012,718','990,732','997,721','987,721'],'#d9363e');
+label.setAttribute('y',614);g.append(label)}
+</script>
+<script>
+{// «Берлога с ПК»: узкая и высокая
+const g=map.querySelector('[data-r="home"]'),label=g.querySelector('text'),a=.95,h=140;
+const c=(u,v,z)=>[580+(u-v)*30,890+(u+v)*17-z].join();
+const P=(p,k='')=>`<polygon class="${k}" points="${p.join(' ')}"/>`;
+let s=P([c(-a,a,0),c(a,a,0),c(a,a,h),c(-a,a,h)])+P([c(a,-a,0),c(a,a,0),c(a,a,h),c(a,-a,h)])+P([c(-a,-a,h),c(a,-a,h),c(a,a,h),c(-a,a,h)]);
+for(let z=10;z<h-10;z+=18)for(let u=-a+.15;u<a-.2;u+=.45)s+=P([c(u,a,z),c(u+.22,a,z),c(u+.22,a,z+9),c(u,a,z+9)],'win');
+g.innerHTML=s;label.setAttribute('y',890-h-45);g.append(label)}
+</script>
+<script>
+{// «Трамвай сна»: рельсы, красно-кремовый трамвай и остановка
+const g=map.querySelector('[data-r="tram"]'),label=g.querySelector('text');
+const c=(u,v,z=0)=>[600+(u-v)*30,1100+(u+v)*17-z].join();
+const P=(p,f)=>`<polygon style="fill:${f}" points="${p.join(' ')}"/>`;
+const L=(p,col,w)=>`<polyline points="${p.join(' ')}" style="fill:none;stroke:${col};stroke-width:${w}"/>`;
+const B=(a,b,z,h,f)=>P([c(-a,b,z),c(a,b,z),c(a,b,z+h),c(-a,b,z+h)],f)+P([c(a,-b,z),c(a,b,z),c(a,b,z+h),c(a,-b,z+h)],f)+P([c(-a,-b,z+h),c(a,-b,z+h),c(a,b,z+h),c(-a,b,z+h)],f);
+const side=(u,w,z,h,f)=>P([c(u,.45,z),c(u+w,.45,z),c(u+w,.45,z+h),c(u,.45,z+h)],f),front=(v,w,z,h,f)=>P([c(1.7,v,z),c(1.7,v+w,z),c(1.7,v+w,z+h),c(1.7,v,z+h)],f);
+let s='';
+for(const v of[-.3,.3])s+=L([c(-2.7,v),c(2.7,v)],'#5b6470',3);
+for(const u of[-1.3,-.9,.9,1.3]){const[x,y]=c(u,.45,6).split(',');s+=`<circle cx="${x}" cy="${y}" r="6" style="fill:#333"/>`}
+s+=B(1.7,.45,8,20,'#d9363e')+B(1.7,.45,28,20,'#fff3d6')+B(1.6,.38,48,6,'#aab3bf');
+for(let u=-1.55;u<1.3;u+=.46)s+=side(u,.34,32,13,'#7fd0e8');
+s+=side(-.35,.3,10,32,'#8a3037')+front(-.33,.66,31,15,'#7fd0e8')+front(-.3,.14,14,6,'#ffd37a')+front(.18,.14,14,6,'#ffd37a');
+s+=L([c(-.4,0,54),c(0,0,72),c(.4,0,54)],'#3a3f47',2.5)+L([c(-.3,0,72),c(.3,0,72)],'#3a3f47',3);
+// знак остановки
+const[x,y]=c(-1.2,1.4).split(',').map(Number);
+s+=`<path d="M${x} ${y}v-42" style="stroke:#3a3f47;stroke-width:3"/><rect x="${x-10}" y="${y-62}" width="20" height="20" rx="3" style="fill:#2563eb;stroke:#fff;stroke-width:2"/><path d="M${x-5} ${y-57}h10M${x} ${y-57}v11" style="stroke:#fff;stroke-width:3"/>`;
+g.innerHTML=s;label.setAttribute('y',1100-92);g.append(label)}
+</script>
+<style>
+#say:empty,#items:empty{display:none}#say{min-height:0}#text{margin:.3em 0 .6em}
+#extra{overflow-x:auto}
+@media (min-width:601px){.scene{width:min(100%,56vh)!important}.scene.wide{width:min(100%,86vh)!important}}
+#score{pointer-events:auto!important;cursor:pointer;text-decoration:underline dotted}
+@media (max-width:600px){
+dialog{width:100vw!important;max-width:100vw!important;box-sizing:border-box;padding:8px}
+.scene,.scene.wide{width:100%!important}.scene.big{width:230%!important;margin:0}
+.hot{width:26px!important;height:26px!important}.hot::after{inset:8px!important}
+.scene:not(.big) .hot.date::before{display:none}}
+@media (min-width:601px){.zbtn{display:none}}
+</style>
+<script>
+{// крупный план на телефоне
+new MutationObserver(()=>setTimeout(()=>{const s=extra.querySelector('.scene'),bar=s&&extra.querySelector('.bar');if(!bar||bar.querySelector('.zbtn'))return;
+const b=document.createElement('button');b.className='zbtn';b.textContent='Крупнее';b.onclick=()=>{const on=s.classList.toggle('big');s.parentNode.classList.toggle('big',on);b.textContent=on?'Мельче':'Крупнее'};bar.prepend(b)})).observe(extra,{childList:true});
+// подсказки к секретам
+const HINT={tea:'загляни в кружку',nhnd:'присядь на лавочку в парке',sleep:'усни в трамвае',logo:'постучи 5 раз по названию сайта'};
+score.title='Нажми за подсказкой';
+score.onclick=()=>{const k=Object.keys(HINT).find(k=>!found.has(k));score.textContent=k?'Подсказка: '+HINT[k]:'Все секреты найдены!';setTimeout(draw,4000)};
+if(innerWidth<600)document.querySelector('header p').textContent='Двигай карту пальцем и нажимай на места.'}
+</script>
+<style>
+#start{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;overflow:auto;padding:8px;box-sizing:border-box;background:#22272a;color:#fff;text-align:center;transition:opacity .6s,transform .6s}
+#start.gone{opacity:0;transform:scale(1.6);pointer-events:none;visibility:hidden;transition:opacity .6s,transform .6s,visibility 0s .6s}
+#start h1,#start p{margin:0}
+#altar{position:relative;width:min(100%,86vh,900px)}
+#altar>img{display:block;width:100%}
+#start #altar button{position:absolute;transform:translate(-50%,-50%);width:13%;height:19%;margin:0;padding:0;border:0;box-shadow:none;border-radius:50%;background:radial-gradient(var(--f),transparent 68%);mix-blend-mode:screen;opacity:.15;animation:flame 1.6s ease-in-out infinite alternate}
+#start #altar button:hover,#start #altar button:focus-visible{opacity:.8;animation:none}
+#altar span{position:absolute;transform:translateX(-50%);font-size:clamp(12px,2.4vh,18px);text-shadow:0 0 6px #000,0 0 3px #000;white-space:nowrap;pointer-events:none}
+@keyframes flame{to{opacity:.6;transform:translate(-50%,-53%) scale(1.12)}}
+@media (prefers-reduced-motion:reduce){#start #altar button{animation:none}#start{transition:none}}
+</style>
+<div id="start"><h1>CrazFate</h1><p>Выбери огонёк</p><div id="altar"><img src="g/start.webp" alt="Звёздная комната с пятью цветными огоньками над магическим кругом"></div><p id="hint" aria-live="polite">&nbsp;</p></div>
+<script>
+{// ОГОНЬКИ: [подпись, цвет, x, y на картинке 820×710, открыт?]
+const FIRES=[['Мой город','#4ade80',221,320,true],['Скоро','#ff8c2a',410,240],['Скоро','#3b9bff',596,315],['Скоро','#ff6fa5',303,440],['Скоро','#a855f7',533,440]];
+FIRES.forEach(([name,c,x,y,open],i)=>{const b=document.createElement('button');b.style.cssText=`--f:${c};left:${x/8.2}%;top:${y/7.1}%;animation-delay:-${i*.4}s`;b.setAttribute('aria-label',name);
+b.onclick=()=>{if(open)start.classList.add('gone');else hint.textContent='Этот огонёк ещё не разгорелся.'};
+const s=document.createElement('span');s.textContent=name;s.style.cssText=`left:${x/8.2}%;top:${(y+52)/7.1}%`;altar.append(b,s)});
+const back=document.createElement('button');back.textContent='Огоньки';back.onclick=()=>{hint.textContent='';start.classList.remove('gone')};document.getElementById('zoom').prepend(back)}
+</script>
+<style>
+#altar .lick,#altar .rune{position:absolute;inset:0;pointer-events:none}
+#altar .lick{background:url(g/start.webp) 0 0/100% 100%;mix-blend-mode:lighten;animation:lick 1.3s ease-in-out infinite alternate}
+@keyframes lick{0%{transform:scale(1,1)}30%{transform:scale(1.07,1.1) skewX(3deg)}60%{transform:scale(.96,1.16) skewX(-3deg)}100%{transform:scale(1.05,1.05) skewX(2deg);filter:brightness(1.25)}}
+#altar .rune{background:radial-gradient(ellipse 30% 17% at 50% 57%,#ffd98a66,transparent 70%);mix-blend-mode:screen;animation:breathe 3.5s ease-in-out infinite alternate}
+@keyframes breathe{from{opacity:.2}}
+#altar i{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--f);box-shadow:0 0 8px 2px var(--f);pointer-events:none;opacity:0;animation:rise 2.6s ease-out infinite}
+@keyframes rise{15%{opacity:1}100%{transform:translate(var(--dx),-12vh);opacity:0}}
+#altar b{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff6c8;box-shadow:0 0 7px 2px #fff1a8;pointer-events:none;animation:twinkle 2s ease-in-out infinite alternate}
+@keyframes twinkle{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1.4)}}
+@media (prefers-reduced-motion:reduce){#altar .lick,#altar i,#altar b{display:none}#altar .rune{animation:none}}
+</style>
+<script>
+{// анимация: языки пламени, искры, мерцающие звёзды, дышащий круг
+const add=(tag,cls,css,before)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.style.cssText=css;before?altar.insertBefore(e,before):altar.append(e)};
+const first=altar.querySelector('button');
+add('div','rune','',first);
+[['#4ade80',221,320],['#ff8c2a',410,240],['#3b9bff',596,315],['#ff6fa5',303,440],['#a855f7',533,440]].forEach(([c,x,y],n)=>{const X=x/8.2,Y=(y-12)/7.1,m=`radial-gradient(ellipse 6.5% 11% at ${X}% ${Y}%,#000 50%,transparent 100%)`;
+add('div','lick',`-webkit-mask-image:${m};mask-image:${m};transform-origin:${X}% ${(y+40)/7.1}%;animation-delay:-${n*.37}s`,first);
+for(let k=0;k<6;k++)add('i','',`--f:${c};--dx:${(k%3-1)*22}px;left:${(x-24+k*9)/8.2}%;top:${(y-20)/7.1}%;animation-delay:-${k*.43+n*.2}s`)});
+for(let k=0;k<22;k++){const x=14+k*37%72,y=16+k*23%30;add('b','',`left:${x}%;top:${y}%;animation-delay:-${k*.29}s;animation-duration:${1.4+k%4*.5}s`,first)}}
+</script>
+<style>
+#zoom{top:calc(env(safe-area-inset-top,0px) + 10px);bottom:auto;right:10px;white-space:nowrap}
+#score{right:14px}
+@media (max-width:600px){#zoom button{font-size:16px;padding:4px 9px;margin-right:2px}header h1{font-size:1.8rem}}
+</style>
+<style>#can{text-align:center}#can canvas{display:block;margin:auto;width:min(100%,460px,50vh);height:auto;border-radius:14px;touch-action:none;cursor:pointer}#can p{margin:6px 0}#extra details .story{max-height:none}</style>
+<script>
+{const $=s=>document.querySelector(s);
+const S={crushed:0,hurt:0,boom:0,sec:0,ads:0,meet:0,skin:0,music:.3,sfx:.7};
+try{Object.assign(S,JSON.parse(localStorage.getItem('jest')||'{}'))}catch(e){}
+const save=()=>{try{const k=JSON.stringify([S.skin,S.off,S.music,S.sfx,S.nick]);if(S.k&&S.k!==k)S.ts=Date.now();S.k=k;localStorage.setItem('jest',JSON.stringify(S))}catch(e){}push();cloud()};
+// [название, цвет осколков, цена в смятых банках, файл отдельной банки]
+const CAN_NAMES=["Французский мим", "Пустынный шейх", "Ирландский лепрекон", "Корейская маска", "Деревянный тики", "Индийский махараджа", "Римский легионер", "Шотландский горец", "Маска кабуки", "Мексиканский череп", "Золотой фараон", "Викинг в рогах", "Китайская маска", "Римский цезарь", "Венецианская маска", "Ацтекское солнце", "Шлем киборга", "Пиратский капитан", "Перья вождя", "Лучадор", "Красная кола", "Апельсиновый фреш", "Лимон и лайм", "Виноградный сон", "Зелёное яблоко", "Ледяная свежесть", "Анубис и скарабей", "Неоновый вайб", "Красный дракон", "Авиатор в очках", "Космический кит", "Медведь с топорами", "Арбузная долька", "Сочный лимон", "Клубничный бум", "Цветущий кактус", "Неоновый город", "Граффити-бит", "Маяк над волнами", "Весёлый бургер", "Ретро-аркада", "Космонавт и ракета", "Плёночная камера", "Череп и гитара", "Зелёный дракон", "Рыжая лиса", "Акула и якорь", "Дух тики", "Медовая пчёлка", "Пицца пепперони", "Лесной мухомор", "Вишнёвое мороженое", "Бамбуковая панда", "Весёлые вишенки", "Крутой ананас", "Хэллоуинская тыква", "Медные шестерни", "Летучие мыши", "Теневой ниндзя", "Кассета и наушники", "Кот манэки-нэко", "Магическое зелье", "Железный рыцарь", "Пылающий феникс"];
+const CAN_COLORS=["#455665", "#975d40", "#516646", "#a6896b", "#395e56", "#9c5736", "#8a6a3c", "#745c45", "#81583b", "#52685d", "#9d5535", "#4c5c68", "#946a55", "#b08844", "#834858", "#bb976e", "#3b384e", "#486468", "#91523c", "#bd883f", "#b33231", "#e98439", "#a7be4a", "#764b84", "#88a34c", "#65afd2", "#806551", "#74568d", "#7c5042", "#664e38", "#3a4066", "#66573c", "#647142", "#bebf49", "#b63f38", "#8a8954", "#4a4c6b", "#8e7460", "#4a6a77", "#be7f57", "#55535f", "#3c3d5d", "#88624c", "#9a5640", "#6d744c", "#9c6936", "#447b8c", "#865e3c", "#d39237", "#c7a058", "#857247", "#c98a6e", "#708451", "#9a2e3a", "#be8c3a", "#c0692b", "#78583c", "#4d4161", "#673e41", "#626786", "#b07b68", "#514b74", "#844137", "#9b4525"];
+const SKINS=[['Классика','#d9363e',0],['Лайм','#4caf50',3],['Грибная','#a0522d',7],['Огонёк','#7c4fe0',15],
+...CAN_NAMES.map((n,i)=>[n,CAN_COLORS[i],4+Math.round(i*i*.028),'g/cans/c'+String(i+1).padStart(2,'0')+'.webp'])];
+const IMG=[],getIm=i=>{if(!SKINS[i][3])return null;if(!IMG[i]){IMG[i]=new Image();IMG[i].src=SKINS[i][3]}return IMG[i]};
+['crushed','hurt','boom','sec','ads','meet','skin'].forEach(k=>{S[k]=Number.isFinite(+S[k])&&S[k]>=0?Math.floor(+S[k]):0});
+S.music=Math.min(1,Math.max(0,Number.isFinite(+S.music)?+S.music:.3));
+S.sfx=Math.min(1,Math.max(0,Number.isFinite(+S.sfx)?+S.sfx:.7));
+S.skin=Math.min(SKINS.length-1,S.skin);S.nick=String(S.nick||'').slice(0,20);
+S.off=Array.isArray(S.off)?[...new Set(S.off.filter(i=>Number.isInteger(i)&&i>=0&&i<SKINS.length))]:[];
+const done=()=>S.crushed+S.boom;
+const unlocked=()=>SKINS.map((_,i)=>i).filter(i=>done()>=SKINS[i][2]);
+const pool=()=>unlocked().filter(i=>!S.off.includes(i));
+const ACH=[['Классика: первая банка',()=>done()>=1],['Десятка',()=>done()>=10],['Бабах!',()=>S.boom>=1],['Познакомились',()=>S.meet>=1]];
+const TALES=['НХНД: не хочешь, не мни.','Pizdosa. Это была хорошая банка.','Мне снилось, что в ящике магазина пусто.','Однажды я проспал свою остановку. Дважды.'];
+let ac,beat,step=0;
+const audio=()=>{ac=ac||new AudioContext();ac.resume()};
+const tone=(f,d,v,type='triangle')=>{if(!ac||!v)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v*.3,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)};
+const noise=(d,f,v=S.sfx)=>{v=Math.min(1,Math.max(0,v));if(!ac||!v)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*(1-i/a.length)*(Math.random()<.3?1:.2);const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;fl.type='bandpass';fl.frequency.value=f;g.gain.value=v;s.connect(fl).connect(g).connect(ac.destination);s.start()};
+const music=()=>{clearInterval(beat);beat=setInterval(()=>{if(!room.open){clearInterval(beat);return}const ch=[[220,262,330],[175,220,262],[196,247,294],[165,196,247]][(step>>3)%4];tone(ch[step%3],.9,S.music*.5,'sine');if(step%4==0)tone(ch[0]/2,.5,S.music,'sine');step++},340)};
+const btn=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{audio();tone(660,.08,S.sfx);f()};return b};
+const screen=(html,...bs)=>{const c=$('#can');c.innerHTML=html;c.append(...bs);return c};
+// серверная таблица лидеров: Google Identity Services + свой PHP/MySQL API
+const LB={api:'server/api.php',cid:'',uid:0,name:'',q:[],busy:false,gis:false};
+const lbReady=()=>!!LB.cid;
+const lbCall=async(action,data)=>{if(!LB.api)throw Error('API не задан');
+const opt=data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{};
+const r=await fetch(LB.api.replace(/\?.*$/,'')+'?action='+action,{...opt,credentials:'include'});
+const j=await r.json();if(!j.ok)throw Error(j.error||'Ошибка сервера');return j};
+const lbFlush=async()=>{if(!LB.uid||LB.busy||!LB.q.length)return;LB.busy=true;
+try{let tries=0;while(LB.uid&&LB.q.length&&tries++<200){try{const ch=await lbCall('challenge');await lbCall('event',{nonce:ch.nonce,token:ch.token,kind:LB.q[0]});LB.q.shift()}
+catch(e){if(/быстро|лимит/i.test(e.message)){await new Promise(r=>setTimeout(r,900));continue}
+if(/время токена/i.test(e.message)){LB.q.shift();continue}
+if(/войди/i.test(e.message)){LB.uid=0;LB.name='';LB.q=[]}break}}}finally{LB.busy=false}};
+const lbEvent=kind=>{if(!LB.uid||!lbReady())return;LB.q.push(kind);if(LB.q.length>60)LB.q.shift();lbFlush()};
+const lbGis=()=>new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.id)return res();
+if(LB.gis)return rej(Error('Google не загрузился'));LB.gis=true;
+const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.defer=true;
+s.onload=()=>window.google&&google.accounts&&google.accounts.id?res():rej(Error('Google не загрузился'));
+s.onerror=()=>{LB.gis=false;rej(Error('Нет связи с Google'))};document.head.append(s)});
+const lbMe=j=>{LB.uid=j.user?+j.user.id:0;LB.name=j.user?j.user.name:'';if(LB.uid)lbFlush()};
+const lbInit=async()=>{if(window.claude)return;
+if(!LB.cid){try{const j=await lbCall('config');LB.cid=j.client_id||''}catch(e){return}}
+try{lbMe(await lbCall('me'))}catch(e){}};
+const menu=()=>play();
+const skins=()=>{const keep=document.querySelector('.skins')?.scrollTop||0,u=unlocked(),n=pool().length;
+const c=screen('<p>Включённые скины будут попадаться случайно · смято '+done()+' · открыто '+u.length+'/'+SKINS.length+' · в пуле '+n+'</p>',
+btn('Включить все',()=>{S.off=[];save();skins()}),
+btn('Только классика',()=>{S.off=u.filter(i=>i>=4);save();skins()}));
+const head=c.querySelector('p'),grid=document.createElement('div');grid.className='skins';
+SKINS.forEach((k,i)=>{const open=done()>=k[2],on=open&&!S.off.includes(i),b=document.createElement('button');
+b.disabled=!open;b.className=on?'on':'';b.title=k[0];b.setAttribute('aria-label',k[0]);
+const sw=k[3]?'url('+k[3]+') center/contain no-repeat #283340':k[1];
+b.innerHTML='<span class="sw'+(k[3]?' art':'')+'" style="background:'+sw+'"></span><b>'+k[0]+'</b><small>'+(open?(on?'✓ в пуле':'выкл'):'🔒 '+k[2])+'</small>';
+b.onclick=()=>{audio();const on2=!S.off.includes(i);tone(on2?420:660,.08,S.sfx);
+if(on2){if(pool().length<=1)return;S.off.push(i)}else S.off=S.off.filter(j=>j!==i);
+save();b.classList.toggle('on',!on2);b.querySelector('small').textContent=on2?'выкл':'✓ в пуле';
+head.textContent='Включённые скины будут попадаться случайно · смято '+done()+' · открыто '+unlocked().length+'/'+SKINS.length+' · в пуле '+pool().length};
+grid.append(b)});c.append(grid);grid.scrollTop=keep};
+const setup=()=>{const c=screen(['music','sfx'].map(k=>'<p>'+(k=='sfx'?'Звуки':'Музыка')+' <input type="range" data-k="'+k+'" min="0" max="1" step=".1" value="'+S[k]+'"></p>').join(''));c.querySelectorAll('input').forEach(i=>i.oninput=()=>{S[i.dataset.k]=+i.value;save()})};
+const stats=()=>screen([['Уничтожено',done()],['Повреждено',S.hurt],['Взрывов',S.boom],['Минут в игре',Math.floor(S.sec/60)],['Рекламы просмотрено',S.ads],['Открыто скинов',unlocked().length+' из '+SKINS.length],['Включено в пуле',pool().length],['Встреч',S.meet],['Сохранение',ready?'в твоём аккаунте':'только в этом браузере']].map(r=>'<p>'+r.join(': ')+'</p>').join(''));
+// деформация картинки банки по 8 секторам вмятин: аффинное натяжение сетки треугольников
+const warpCan=(ctx,im,dw,h,cur,p,jit,cx,cy)=>{
+const N=24,R=1.45,iw=im.naturalWidth,ih=im.naturalHeight;
+const jx=(Math.random()-.5)*jit,jy=(Math.random()-.5)*jit,dents=cur.reduce((s,v)=>s+v,0);
+const dentAt=ang=>{const q=((ang/(Math.PI/4))%8+8)%8,i=Math.floor(q),f=q-i,s=f*f*(3-2*f);return cur[i%8]*(1-s)+cur[(i+1)%8]*s};
+const tri=(u,v,w)=>{
+const[sx0,sy0,dx0,dy0]=u,[sx1,sy1,dx1,dy1]=v,[sx2,sy2,dx2,dy2]=w;
+const mx=(dx0+dx1+dx2)/3,my=(dy0+dy1+dy2)/3;
+const ex=q=>[q[2]+(q[2]-mx)*.02,q[3]+(q[3]-my)*.02];
+const den=sx0*(sy1-sy2)+sx1*(sy2-sy0)+sx2*(sy0-sy1);if(Math.abs(den)<.001)return;
+const a=(dx0*(sy1-sy2)+dx1*(sy2-sy0)+dx2*(sy0-sy1))/den;
+const c=(dx0*(sx2-sx1)+dx1*(sx0-sx2)+dx2*(sx1-sx0))/den;
+const e=(dx0*(sx1*sy2-sx2*sy1)+dx1*(sx2*sy0-sx0*sy2)+dx2*(sx0*sy1-sx1*sy0))/den;
+const b=(dy0*(sy1-sy2)+dy1*(sy2-sy0)+dy2*(sy0-sy1))/den;
+const d=(dy0*(sx2-sx1)+dy1*(sx0-sx2)+dy2*(sx1-sx0))/den;
+const f=(dy0*(sx1*sy2-sx2*sy1)+dy1*(sx2*sy0-sx0*sy2)+dy2*(sx0*sy1-sx1*sy0))/den;
+ctx.save();ctx.beginPath();ctx.moveTo(...ex(u));ctx.lineTo(...ex(v));ctx.lineTo(...ex(w));ctx.closePath();ctx.clip();
+ctx.transform(a,b,c,d,e,f);ctx.drawImage(im,0,0);ctx.restore()};
+const center=[iw/2,ih/2,cx+jx,cy+jy],outer=Array.from({length:N},(_,k)=>{
+const ang=k/N*Math.PI*2,c=Math.cos(ang),s=Math.sin(ang),d=dentAt(ang);
+const noise=Math.sin(k*37.7+dents*1.7),opp=dentAt(ang+Math.PI);
+const sc=1-(d*.17+(k%2?.04*d:0))+opp*.018+p*.05+noise*.02*d;
+return[iw/2+c*R*iw*.525,ih/2+s*R*ih*.525,cx+c*R*dw/2*sc+jx,cy+s*R*h/2*(1+p*.05)*sc+jy]});
+for(let k=0;k<N;k++)tri(center,outer[k],outer[(k+1)%N]);
+};
+function play(){music();
+// давление: p/limit, бракованная банка рвётся раньше; взрыв — конечная анимация, а не бесконечный цикл
+let need,drawn,want,cur,p,limit,over,hits,guy=null,drag=null,fragile,blown=false,boom=0,warn=0,acc=0,g=0,motionOn=false,curSkin=0,parts=[],stains=[],flash=0,pix=null;
+const randSkin=()=>{const q=pool();if(!q.length)return 0;
+let n=q[Math.floor(Math.random()*q.length)];
+if(q.length>1&&n===curSkin)n=q[(q.indexOf(n)+1+Math.floor(Math.random()*(q.length-1)))%q.length];
+return n};
+const fresh=()=>{want=Array(8).fill(0);cur=want.slice();p=0;hits=0;need=8+Math.floor(Math.random()*9);drawn='';over='';blown=false;boom=0;warn=0;fragile=Math.random()<.35;limit=fragile?.42:1.1;curSkin=randSkin();S.skin=curSkin;parts=[];stains=[];flash=0;pix=null;save()};fresh();
+const cv=document.createElement('canvas');cv.width=400;cv.height=440;const x=cv.getContext('2d');
+const oc=document.createElement('canvas');oc.width=400;oc.height=440;const ox=oc.getContext('2d');
+// осколки из текстуры самой банки + брызги жидкости её цвета
+const hexRGB=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const getPix=()=>{if(!pix)try{pix=ox.getImageData(0,0,400,440).data}catch(e){pix=new Uint8ClampedArray(400*440*4)}return pix};
+const colAt=(px,py)=>{const d=getPix(),i=((Math.max(0,Math.min(439,py|0))*400)+Math.max(0,Math.min(399,px|0)))*4;
+return d[i+3]>60?[d[i],d[i+1],d[i+2]]:hexRGB(SKINS[curSkin][1])};
+const rgbStr=(c,lift)=>'rgb('+c.map(v=>Math.round(v+(255-v)*(lift||0))).join(',')+')';
+const addPart=q=>{parts.push(q);if(parts.length>240)parts.splice(0,parts.length-240)};
+const bake=(px,py,s)=>{const c=document.createElement('canvas');c.width=c.height=s+2;
+const g=c.getContext('2d'),h=(s+2)/2;
+g.save();g.beginPath();g.moveTo(h+(-.5+Math.random()*.3)*s,h+(-.5+Math.random()*.3)*s);
+g.lineTo(h+(.3+Math.random()*.3)*s,h+(-.3+Math.random()*.5)*s);
+g.lineTo(h+(-.2+Math.random()*.5)*s,h+(.3+Math.random()*.3)*s);g.closePath();g.clip();
+g.drawImage(oc,px-s/2,py-s/2,s+2,s+2,0,0,s+2,s+2);g.strokeStyle='#fff8';g.lineWidth=.8;g.stroke();g.restore();return c};
+const spawn=(px,py,ang,spd,kind,c)=>{const a=ang+(Math.random()-.5)*1.1,v=spd*(.45+Math.random()*.9);
+if(kind===0){const s=3+Math.random()*6;addPart({k:0,x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v-45,rot:Math.random()*7,vr:(Math.random()-.5)*14,s,c:bake(px,py,s),life:.5+Math.random()*.6,max:1.1})}
+else{const s=1.6+Math.random()*2.8;addPart({k:1,x:px,y:py,vx:Math.cos(a)*v*(kind===2?.6:1),vy:Math.sin(a)*v*(kind===2?.6:1)-30,rot:Math.random()*7,vr:0,s,c:rgbStr(c,kind===2?.55:.22),life:.45+Math.random()*.6,max:1.05})}};
+const emit=(px,py,ang,power)=>{pix=null;const c=colAt(px,py);
+for(let i=0;i<3+Math.floor(Math.random()*3);i++)spawn(px+(Math.random()-.5)*12,py+(Math.random()-.5)*12,ang,power*150,0,c);
+for(let i=0;i<4+Math.floor(Math.random()*4);i++)spawn(px+(Math.random()-.5)*10,py+(Math.random()-.5)*10,ang,power*180,1,c);
+for(let i=0;i<2;i++)spawn(px+(Math.random()-.5)*14,py+(Math.random()-.5)*14,ang,power*120,2,c)};
+const burst=(nBits,nDrops,power)=>{pix=null;
+for(let k=0;k<nBits+nDrops;k++){let px=200,py=220;
+for(let t=0;t<12;t++){px=200+(Math.random()-.5)*155;py=220+(Math.random()-.5)*240;
+if(colAt(px,py)&&getPix()[((py|0)*400+(px|0))*4+3]>60)break}
+const ang=Math.atan2(py-220,px-200),c=colAt(px,py);
+spawn(px,py,ang,power*(k<nBits?250:300),k<nBits?0:1,c)}};
+const hiss=()=>{pix=null;const c=colAt(200,110);
+for(let i=0;i<7;i++)spawn(200+(Math.random()-.5)*55,105+Math.random()*20,-Math.PI/2,170,1,c)};
+const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
+const vibe=ms=>{if(!touch)return;try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+const boomNow=()=>{over='Брак! Банка взорвалась';blown=true;boom=75;warn=0;flash=1;burst(34,42,1.15);S.boom++;save();lbEvent('boom');noise(.8,250,Math.min(1,S.sfx*1.3));vibe([60,40,140])};
+const shake=v=>{if(over||!v||v<=0)return;const was=p;p=Math.min(1.5,p+v),ratio=p/limit;
+if(ratio>.65&&!warn){warn=1;hiss();tone(180,.14,Math.min(1,S.sfx*1.4),'sawtooth');vibe(30)}
+if(ratio<=.65)warn=0;
+if(Math.floor(p*12)>Math.floor(was*12)){noise(.18,500,Math.min(1,S.sfx));vibe(15)}
+if(p>limit)boomNow()};
+let got=false;
+const motion=e=>{if(!cv.isConnected){removeEventListener('devicemotion',motion);motionOn=false;return}
+const lin=e.acceleration&&e.acceleration.x!=null,a=lin?e.acceleration:e.accelerationIncludingGravity;if(!a||a.x==null)return;got=true;
+const m=Math.hypot(a.x,a.y,a.z);g=g*.92+m*.08;
+const j=lin?m:Math.max(0,m-g);acc=acc*.8+j*.2;
+if(acc>3.5)shake(acc/1800)};
+const shakeBtn=btn(touch?'Трясти телефоном':'Потрясти банку',async()=>{
+if(touch&&!motionOn){if(!isSecureContext){shakeBtn.textContent='Датчику нужен HTTPS';return}try{
+if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission){if(await DeviceMotionEvent.requestPermission()!=='granted')throw Error()}
+addEventListener('devicemotion',motion);motionOn=true;shakeBtn.textContent='Проверяю датчик…';setTimeout(()=>{if(got)shakeBtn.textContent='Датчик включён ✓';else{motionOn=false;removeEventListener('devicemotion',motion);shakeBtn.textContent='Датчик не отвечает'}},1500);return
+}catch(e){shakeBtn.textContent='Датчик недоступен — тряси рукой'}}
+shake(.08)});
+const swapBtn=btn('Сменить',()=>{curSkin=randSkin();S.skin=curSkin;save()});
+swapBtn.disabled=pool().length<=1;swapBtn.title='Случайная банка из включённых в гардеробе';
+screen('',btn('Новая банка',fresh),shakeBtn,swapBtn).prepend(cv);
+const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*400/r.width,(e.clientY-r.top)*440/r.height]};
+cv.onpointerdown=e=>{audio();cv.setPointerCapture(e.pointerId);const[a,b]=at(e);drag={a,b,moved:0}};
+cv.onpointermove=e=>{if(!drag)return;const[a,b]=at(e),d=Math.hypot(a-drag.a,b-drag.b);drag.a=a;drag.b=b;drag.moved+=d;if(drag.moved>25)shake(d/3000)};
+cv.onpointercancel=()=>drag=null;
+cv.onpointerup=e=>{if(!drag)return;const tap=drag.moved<=25;drag=null;if(!tap)return;const[a,b]=at(e);
+if(guy&&a>270&&b>330){if(!guy.met){guy.met=1;S.meet++;save()}guy.text=TALES[Math.floor(Math.random()*TALES.length)];guy.t=300;return}
+if(over){fresh();return}
+if(Math.abs(a-200)>95||Math.abs(b-220)>135)return;
+const i=(Math.round(Math.atan2(b-220,a-200)/(Math.PI/4))+8)%8;if(want[i]>=3)return;
+if(!hits++)S.hurt++;want[i]++;emit(a,b,Math.atan2(b-220,a-200),1);noise(.12+Math.random()*.2,1200+Math.random()*2200);vibe(12);
+if(want.reduce((s,v)=>s+v)>=need){over='Готово, смята!';burst(16,20,.85);S.crushed++;lbEvent('crush');tone(520,.22,Math.min(1,S.sfx));vibe([20,30,40])}save();
+if(!guy&&Math.random()<.12)guy={t:300,text:'Нажми на меня'}};
+const bar=(y,val,max,col,label)=>{x.fillStyle='#ffffff22';x.fillRect(60,y,280,10);x.fillStyle=col;x.fillRect(60,y,280*Math.min(1,val/max),10);x.fillStyle='#fff';x.font='12px sans-serif';x.textAlign='left';x.fillText(label,60,y-4);x.textAlign='center'};
+const updateFX=dt=>{
+for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.life-=dt;
+if(q.life<=0||q.y>470){if(q.k===1&&stains.length<45)stains.push({x:q.x,y:Math.min(385,q.y),r:q.s*(1.1+Math.random()),rot:q.rot,c:q.c,a:.3});parts.splice(i,1);continue}
+q.vy+=(q.k===0?520:470)*dt;q.vx*=.99;q.x+=q.vx*dt;q.y+=q.vy*dt;q.rot+=q.vr*dt}
+for(let i=stains.length-1;i>=0;i--){stains[i].a-=dt*.18;if(stains[i].a<=0)stains.splice(i,1)}};
+const drawStains=()=>{stains.forEach(s=>{x.globalAlpha=s.a;x.fillStyle=s.c;x.beginPath();x.ellipse(s.x,s.y,s.r,s.r*.55,s.rot,0,7);x.fill()});x.globalAlpha=1};
+const drawParts=()=>{parts.forEach(q=>{x.globalAlpha=Math.min(1,q.life/q.max*2);
+if(q.k===0){x.save();x.translate(q.x,q.y);x.rotate(q.rot);x.drawImage(q.c,-q.c.width/2,-q.c.height/2);x.restore()}
+else{x.save();x.translate(q.x,q.y);x.rotate(Math.atan2(q.vy,q.vx));x.fillStyle=q.c;
+x.beginPath();x.ellipse(0,0,q.s*1.6,q.s*.72,0,0,7);x.fill();x.fillStyle='#fff9';
+x.beginPath();x.arc(-q.s*.4,-q.s*.22,q.s*.3,0,7);x.fill();x.restore()}});x.globalAlpha=1};
+let last=performance.now();
+const draw=now=>{if(!cv.isConnected||!room.open)return;const dt=Math.max(0,Math.min(.05,(now-last)/1000));S.sec+=dt;last=now;
+updateFX(dt);
+x.fillStyle='#181830';x.fillRect(0,0,400,440);x.fillStyle='#ffffff18';for(let i=0;i<14;i++){x.beginPath();x.arc(i*67%400,440-(now/30+i*97)%480,4+i%5*3,0,7);x.fill()}
+drawStains();
+cur=cur.map((v,i)=>v+(want[i]-v)*.15);
+if(blown){if(boom>0){boom--;const t=boom/75;x.globalAlpha=t;x.fillStyle=SKINS[S.skin][1];
+for(let i=0;i<30;i++){const r=(75-boom)*(3+i%5),a=i*2.4;x.fillRect(200+Math.cos(a)*r,220+Math.sin(a)*r+(75-boom)*(75-boom)*.025,14,9)}
+x.globalAlpha=1;x.fillStyle='#ffd23f';x.font='bold 24px sans-serif';x.fillText('БАБАХ!',200,130)}
+else{x.fillStyle='#fff';x.font='bold 22px sans-serif';x.fillText('БАБАХ! (нажми)',200,220)}}
+else{const puff=1+p*.07+Math.sin(now/90)*p*.012,jit=Math.max(0,p/limit-.55)*10,pts=[];
+for(let k=0;k<48;k++){const a=k/48*Math.PI*2,c=Math.cos(a),s=Math.sin(a),q=k/6,i=Math.floor(q),f=q-i,d=cur[i%8]*(1-f)+cur[(i+1)%8]*f;
+const r=Math.pow(Math.pow(Math.abs(c)/75,6)+Math.pow(Math.abs(s)/115,6),-1/6)*(1-d*.17-(k%2)*d*.04);
+pts.push([200+(Math.random()-.5)*jit+c*r*puff,220+(Math.random()-.5)*jit+s*r*(1+p*.02)])}
+const skin=SKINS[S.skin],im=getIm(S.skin),dents=cur.reduce((s,v)=>s+v,0);
+if(skin[3]&&im&&im.complete&&im.naturalWidth){
+let h=250*(1+p*.015),dw=im.naturalWidth*h/im.naturalHeight;
+if(dw>165){const k=165/dw;dw*=k;h*=k}
+const key=[S.skin,p.toFixed(2),...cur.map(v=>v.toFixed(2))].join();if(jit||key!==drawn){drawn=key;ox.clearRect(0,0,400,440);warpCan(ox,im,dw,h,cur,p,jit,200,220);
+ox.globalCompositeOperation='source-atop';
+const gl=ox.createLinearGradient(200-dw/2,0,200+dw/2,0);gl.addColorStop(0,'#0008');gl.addColorStop(.36,'#fff4');gl.addColorStop(1,'#0008');ox.fillStyle=gl;ox.fillRect(90,80,220,290);
+ox.lineWidth=2;ox.strokeStyle='#0008';cur.forEach((d,i)=>{if(d<.3)return;const a=i*Math.PI/4;ox.beginPath();
+ox.moveTo(200+Math.cos(a)*dw*.48,220+Math.sin(a)*h*.46);
+ox.lineTo(200+Math.cos(a+.45)*dw*.15*(3-d),220+Math.sin(a+.45)*h*.12);
+ox.lineTo(200+Math.cos(a-.3)*dw*.1,220+Math.sin(a-.3)*h*.08);ox.stroke()});
+ox.globalCompositeOperation='source-over';}
+x.drawImage(oc,0,0)}
+else{x.beginPath();pts.forEach(q=>x.lineTo(...q));x.closePath();
+const g=x.createLinearGradient(120,0,280,0);g.addColorStop(0,'#0009');g.addColorStop(.35,'#fff6');g.addColorStop(1,'#0009');
+x.fillStyle=skin[1];x.fill();x.fillStyle=g;x.fill();
+ox.clearRect(0,0,400,440);ox.beginPath();pts.forEach(q=>ox.lineTo(...q));ox.closePath();ox.fillStyle=skin[1];ox.fill();ox.fillStyle=g;ox.fill();x.lineWidth=4;x.strokeStyle='#dfe6ea';x.stroke();
+x.lineWidth=2;x.strokeStyle='#0007';cur.forEach((d,i)=>{if(d<.3)return;const a=i*Math.PI/4;x.beginPath();x.moveTo(200+Math.cos(a)*60,220+Math.sin(a)*90);x.lineTo(200+Math.cos(a+.5)*25*(3-d),220+Math.sin(a+.5)*30);x.lineTo(200+Math.cos(a-.3)*15,220+Math.sin(a-.3)*20);x.stroke()});
+x.fillStyle='#fff';x.textAlign='center';x.font='bold 34px sans-serif';x.fillText('ЖЯСТЬ',200,232)}
+if(fragile&&p/limit>.5){x.fillStyle='#ffd23f';x.font='22px sans-serif';x.fillText('⚠',335,100)}}
+drawParts();
+if(flash>0){x.fillStyle='rgba(255,235,170,'+(flash*.28)+')';x.fillRect(0,0,400,440);
+x.strokeStyle='rgba(255,255,255,'+(flash*.8)+')';x.lineWidth=3;x.beginPath();x.arc(200,220,(1-flash)*210,0,7);x.stroke();flash=Math.max(0,flash-.055)}
+x.textAlign='center';
+const dents=want.reduce((s,v)=>s+v,0);
+x.fillStyle='#fff';x.font='bold 16px sans-serif';
+x.fillText('Уровень '+(1+Math.floor(done()/5))+' · смято '+done()+' · вмятин '+dents+'/'+need,200,26);
+x.fillStyle=over||fragile?'#ffd23f':'#a8b8c8';x.font='12px sans-serif';
+x.fillText('Скин: «'+SKINS[curSkin][0]+'» · '+(over?over+' (нажми)':fragile?'Бракованная банка — не перетряси':'нажимай с разных сторон или тряси'),200,46);
+bar(396,p,limit,p/limit>.7?'#ff5d5d':'#ffd23f','Давление');bar(422,dents,need,'#4ade80','Смятие');
+if(guy){x.font='44px sans-serif';x.fillText('🍄',372,420);x.font='14px sans-serif';x.fillStyle='#ffd23f';x.fillText(guy.text,200,362);if(--guy.t<0)guy=null}
+p=Math.max(0,p-.0012);requestAnimationFrame(draw)};requestAnimationFrame(draw)}
+// таблица лидеров: у каждого игрока своя строка
+let api=null,sent='',queue=Promise.resolve();
+(async()=>{try{if(!window.claude)return;const db=await claude.use('db'),user=await claude.use('user');if(db&&user){api={db,id:await user.id()};await sync();push()}}catch(e){}})();
+// личное сохранение игрока: статистика, гардероб и настройки (видит только он сам)
+let ready=false,wait=0,stored='';
+const mine=()=>api.db.doc('data/users/'+api.id+'/jest');
+async function sync(){const snap=await mine().get();
+if(snap.exists){const c=snap.data();
+['crushed','hurt','boom','sec','ads','meet'].forEach(k=>{S[k]=Math.max(S[k],Math.floor(+c[k])||0)});
+if((+c.ts||0)>(S.ts||0)){S.skin=Math.min(SKINS.length-1,Math.max(0,c.skin|0));S.off=Array.isArray(c.off)?c.off.filter(i=>Number.isInteger(i)&&i>=0&&i<SKINS.length):[];S.music=Math.min(1,Math.max(0,+c.music||0));S.sfx=Math.min(1,Math.max(0,+c.sfx||0));S.nick=String(c.nick||'').slice(0,20);S.ts=+c.ts;S.k=''}}
+ready=true;save()}
+function cloud(){if(!ready||wait)return;wait=setTimeout(async()=>{wait=0;
+const d={};['crushed','hurt','boom','sec','ads','meet','skin','off','music','sfx','nick','ts'].forEach(k=>{if(S[k]!==undefined)d[k]=k=='sec'?Math.floor(S[k]):S[k]});
+const s=JSON.stringify(d);if(s===stored)return;try{await mine().set(d);stored=s}catch(e){}},2000)}
+function push(){const n=S.crushed+S.boom,key=[S.nick,n,S.boom].join();if(!api||!S.nick||!n||key==sent)return;sent=key;
+queue=queue.then(()=>api.db.doc('scores/'+api.id).set({nick:S.nick,done:n,boom:S.boom,min:Math.floor(S.sec/60)})).catch(()=>{sent=''})}
+const leaders=()=>{if(!window.claude)return serverLeaders();const c=screen('<p>Твоё имя в таблице: <input id="nick" maxlength="20"></p>',btn('Сохранить',()=>{S.nick=$('#nick').value.trim();save();queue.then(leaders)}));
+$('#nick').value=S.nick||'';const box=document.createElement('div');box.textContent='Загружаю…';c.append(box);
+const show=async()=>{if(!api){box.textContent='Общая таблица работает только в версии на Claude, после входа в аккаунт.';return}
+try{const q=await api.db.collection('scores').get();const L=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.done-a.done);box.textContent=L.length?'':'Пока пусто. Сохрани имя и смни первую банку.';
+L.forEach((r,i)=>{const p=document.createElement('p');p.textContent=(i+1)+'. '+String(r.nick).slice(0,20)+' · смято '+Number(r.done)+(r.id==api.id?' ← ты':'');box.append(p)})}catch(e){box.textContent='Не получилось загрузить таблицу.'}};setTimeout(show,api?0:1500)};
+const serverLeaders=async()=>{const c=screen('<div id="lb">Загружаю…</div>'),box=c.firstChild;
+const add=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;box.append(e);return e};
+const fail=e=>add('p',e.message||'Не получилось');
+await lbInit();if(!box.isConnected)return;
+if(!lbReady()){box.textContent='Таблица заработает на хостинге, когда будет настроен server/config.php.';return}
+try{const j=await lbCall('leaderboard');if(!box.isConnected)return;box.textContent='';
+if(!LB.uid){add('p','Войди, чтобы попасть в таблицу.');const g=add('div','');g.style.cssText='display:flex;justify-content:center';
+try{await lbGis()}catch(e){fail(e);return}
+google.accounts.id.initialize({client_id:LB.cid,callback:async res=>{try{lbMe(await lbCall('auth',{credential:res.credential}));serverLeaders()}catch(e){fail(e)}}});google.accounts.id.renderButton(g,{theme:'outline',text:'signin_with'})}
+else{add('p','Твой ник:');const i=add('input','');i.maxLength=20;i.value=LB.name;box.append(btn('Сохранить',async()=>{try{LB.name=(await lbCall('nick',{nick:i.value})).name;serverLeaders()}catch(e){fail(e)}}));
+box.append(btn('Выйти',async()=>{try{await lbCall('logout')}catch(e){}LB.uid=0;LB.name='';LB.q=[];serverLeaders()}))}
+if(!j.rows.length)add('p','Пока пусто.');
+j.rows.forEach((r,n)=>add('p',(n+1)+'. '+r.name+' · смято '+Number(r.done)+(+r.id===LB.uid?' ← ты':'')))}catch(e){fail(e)}};
+const ach=()=>screen(ACH.map(a=>'<p>'+(a[1]()?'★ ':'☆ ')+a[0]+'</p>').join(''));
+// значки меню
+const I=d=>'<svg viewBox="0 0 32 32">'+d+'</svg>';
+const TABS=[['Игра','<rect x="9" y="4" width="14" height="24" rx="4" fill="#d9363e"/><path d="M9 11h14M9 22h14"/>',play],
+['Лидеры','<path d="M3 28V18h8v10M12 28V8h8v20M21 28V15h8v13z" fill="#ffd23f"/>',leaders],
+['Статистика','<path d="M4 4v24h24M10 24v-8M17 24V9M24 24v-12" />',stats],
+['Награды','<path d="M10 5h12v8a6 6 0 01-12 0zM10 8H5q0 7 6 7M22 8h5q0 7-6 7M16 19v6M10 28h12" fill="#ffd23f"/>',ach],
+['Гардероб','<path d="M11 5l-8 6 4 6 3-2v12h12V15l3 2 4-6-8-6q-5 5-10 0z" fill="#4caf50"/>',skins],
+['Звук','<path d="M4 12h6l8-7v22l-8-7H4zM22 11q5 5 0 10M25 7q9 9 0 18" fill="#7fd0e8"/>',setup],
+['Выход','<path d="M7 28V4h14v24M3 28h26" fill="#a0522d"/><circle cx="17" cy="16" r="1.5"/>',()=>room.close()]];
+const tabs=()=>{const bar=document.createElement('div');bar.id='jbar';TABS.forEach(([name,d,f])=>{const b=btn('',f);b.innerHTML='<img src="g/i'+(TABS.findIndex(x=>x[0]==name)+1)+'.webp" alt="">';b.title=name;b.setAttribute('aria-label',name);bar.append(b)});$('#can').before(bar)};
+const doc=ROOMS.game.extra;
+ROOMS.game.text='Мни, тряси, не взорви.';
+ROOMS.game.extra='<div id="can"></div><details><summary>Проектный документ</summary>'+doc+'</details>';
+new MutationObserver(()=>{const c=$('#can');if(c&&!c.firstChild){tabs();play()}}).observe(extra,{childList:true});
+room.addEventListener('close',()=>{clearInterval(beat);save()})}
+</script>
+<style>#jbar{display:flex;justify-content:center;flex-wrap:wrap;gap:2px}#jbar button{display:flex;flex-direction:column;align-items:center;font-size:12px;line-height:1.1;padding:3px 6px;min-width:44px}#jbar svg{width:28px;height:28px;filter:none;display:block}#jbar svg *{stroke:#2a1c14;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}#jbar svg path:not([fill]){fill:none}</style>
+<style>#jbar{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:min(100%,460px);margin:0 auto 8px}
+#jbar button{display:block;margin:0;padding:0;min-width:0;aspect-ratio:1;overflow:hidden;background:#f6efdc;border-radius:8px}
+#jbar img{display:block;width:100%;height:100%;border-radius:0}
+#can p:has(input[type=range]){display:grid;grid-template-columns:80px 160px;justify-content:center;align-items:center;gap:10px;text-align:right}
+#can>button{vertical-align:middle}
+.skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:10px 0;text-align:center;max-height:56vh;overflow:auto;padding:2px 4px 6px 2px}
+.skins button{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:8px 4px;background:#e6dfcd;color:#22252b;border:2px solid transparent;font-size:12px;line-height:1.15;transition:transform .12s,background .12s}
+.skins button.on{background:#f8f1df;border-color:#4ade80;box-shadow:0 0 0 1px #1c6b3a inset}
+.skins button:not(:disabled):active{transform:scale(.95)}
+.skins button:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.7)}
+.skins .sw{width:48px;height:62px;border-radius:14px 14px 10px 10px;border:2px solid #2a1c14;box-shadow:inset -10px 0 12px #0005,inset 6px 0 8px #fff5}
+.skins .sw.art{border-radius:8px;box-shadow:none}
+.skins small{font-size:11px;opacity:.8}
+#can>.skins~button,#can>p~button{margin:4px 4px 0}</style>
+<style>
+#room:has(#can){width:min(100%,520px,96vw)}
+#room:has(#can) #text{display:none}
+#room:has(#can) .nav{position:static;width:100%;margin:0 0 4px auto;justify-content:flex-end}
+#room:has(#can) .nav button{font-size:.85em;padding:4px 10px}
+#room:has(#can) h2{margin:0 0 8px;text-align:center}
+#jbar,#can{width:min(100%,460px,54vh);min-width:min(100%,300px);margin:0 auto;box-sizing:border-box;background:#181830}
+#jbar{padding:8px;gap:5px;border-radius:14px 14px 0 0}
+#can{color:#fff;border-radius:0 0 14px 14px;padding:0 0 8px;min-height:200px;display:flow-root}
+#can>p:first-child{margin-top:0}
+#can canvas{width:100%;border-radius:0}
+#extra details{text-align:center}
+</style>
+<style>#lb{padding:4px 8px}#lb input{margin-right:6px}@media (max-width:600px){#can canvas{width:min(100%,43vh);margin:auto}#can>button{font-size:14px;padding:3px 8px;margin:4px 2px 0}}</style>
+<script>
+{// «Работа»: круглое здание под замком
+const g=map.querySelector('[data-r="work"]'),label=g.querySelector('text'),N=16,R=60;
+const pt=(i,y,r=R)=>{const a=i*2*Math.PI/N;return[940+Math.cos(a)*r,y+Math.sin(a)*r*.57]};
+const P=(p,c='',f='')=>`<polygon class="${c}" ${f?`style="fill:${f}"`:''} points="${p.join(' ')}"/>`;
+let s='';
+for(let i=0;i<N/2;i++){s+=P([pt(i,945),pt(i+1,945),pt(i+1,845),pt(i,845)],'',i<3?'#0b6f6a':'#0f8f88');
+for(const y of[932,910,888,866]){const a=pt(i,y),b=pt(i+1,y),at=(k,d)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k-d];s+=P([at(.3,0),at(.7,0),at(.7,10),at(.3,10)],'win')}}
+const lid=(y,r,f)=>P(Array.from({length:N},(_,i)=>pt(i,y,r)),'',f);
+s+=lid(845,R,'#14a89f')+lid(838,40,'#0f8f88')
++`<path d="M924 910v-14a16 16 0 0 1 32 0v14" style="fill:none;stroke:#3a2a10;stroke-width:11"/><path d="M924 910v-14a16 16 0 0 1 32 0v14" style="fill:none;stroke:#cfd6dc;stroke-width:6"/><rect x="915" y="907" width="50" height="38" rx="7" style="fill:#ffc933;stroke:#3a2a10;stroke-width:3"/><circle cx="940" cy="922" r="6" style="fill:#3a2a10"/><path d="M940 924v11" style="stroke:#3a2a10;stroke-width:5"/>`;
+g.innerHTML=s;label.textContent='Работа';label.setAttribute('y',796);g.append(label);
+g.setAttribute('aria-label','Работа, закрыто');
+let t;const locked=()=>{label.textContent='🔒 Пока закрыто';clearTimeout(t);t=setTimeout(()=>label.textContent='Работа',2000)};
+g.onclick=locked;g.onkeydown=e=>{if(e.key=='Enter'||e.key==' ')locked()}}
+</script>
+<style>
+html,dialog{touch-action:pan-x pan-y}
+#vbody iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:8px}
+.bar{position:static;justify-content:center;margin-bottom:4px}
+.pan{position:relative}
+@media (max-width:600px){.pan.big{max-height:56vh;overflow:auto}}
+.pan~#bubble,.pan~#note{display:none}
+.hot::after{animation:none}
+body:has(dialog[open]) #map *{animation-play-state:paused}
+@media (pointer:coarse){svg .tongue,svg .spark{animation:none}#altar .lick{display:none}}
+</style>
+</body>
+</html>
