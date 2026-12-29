@@ -143,7 +143,7 @@ let n=0;
 window.look=i=>{bubble.textContent=HOT[i][2]+': '+HOT[i][3];if(i==7)unlock('tea');if(i==4)newNote()};
 window.newNote=()=>{note.textContent='Новый текстовый документ ('+(++n+346)+').txt\n\n'+NOTES[n%NOTES.length]};
 Object.assign(ROOMS.home,{text:'Нажимай на огоньки. Или на меня.',items:[],extra:
-'<div class="scene"><img src="'+SRC+'" alt="Изометрическая комната: я с кружкой у стола с мониторами">'+HOT.map((h,i)=>'<button class="hot" style="left:'+h[0]/10.24+'%;top:'+h[1]/10.24+'%" aria-label="'+h[2]+'" onclick="look('+i+')"></button>').join('')+'</div><p id="bubble" aria-live="polite">Pizdosa.</p><button onclick="newNote()">Открыть ещё одну заметку</button><div id="note">Заметок: бесконечность.</div>'})}
+'<div class="scene"><img src="'+SRC+'" alt="Изометрическая комната: я с кружкой у стола с мониторами">'+HOT.map((h,i)=>'<button class="hot" style="left:'+h[0]/10.24+'%;top:'+h[1]/10.24+'%" aria-label="'+h[2]+'" onclick="look('+i+')"></button>').join('')+'</div><p id="bubble" aria-live="polite">Pizdosa.</p><button onclick="newNote()">Ещё заметка</button><div id="note">Заметок: бесконечность.</div>'})}
 </script>
 <style>
 .scene.wide{width:min(100%,100vh);overflow:hidden;border-radius:12px}
@@ -369,8 +369,8 @@ let x=50,y=30,timer;
 extra.addEventListener('click',e=>{const h=e.target.closest('.hot');if(h){x=parseFloat(h.style.left);y=parseFloat(h.style.top)}},true);
 const say_=(scene,text)=>{let c=scene.querySelector('.cloud');if(c)c.remove();c=document.createElement('div');c.className='cloud'+(y<40?' below':'');c.textContent=text;c.style.left=Math.max(30,Math.min(70,x))+'%';c.style.top=(y<40?y+7:y-7)+'%';c.onclick=()=>c.remove();scene.append(c);const pan=scene.parentNode;if(pan.classList.contains('big')){c.classList.add('below');c.style.left=(pan.scrollLeft+pan.clientWidth/2)/scene.offsetWidth*100+'%';c.style.top=(pan.scrollTop+40)/scene.offsetHeight*100+'%'}clearTimeout(timer);timer=setTimeout(()=>c.remove(),Math.max(5000,text.length*90))};
 new MutationObserver(()=>{const scene=extra.querySelector('.scene');if(scene&&scene.parentNode.classList.contains('pan'))return;
-room.querySelectorAll(':scope>.bar').forEach(b=>b.remove());if(!scene)return; // старую панель убираем при каждой смене комнаты
-const bar=document.createElement('div');bar.className='bar';bar.append(...extra.querySelectorAll(':scope>button'));const pan=document.createElement('div');pan.className='pan';const n=room.querySelector('.nav');n?n.after(bar):room.prepend(bar);scene.before(pan);pan.append(scene);
+room.querySelectorAll('.bar').forEach(b=>b.remove());if(!scene)return; // старую панель убираем при каждой смене комнаты
+const bar=document.createElement('div');bar.className='bar';bar.append(...extra.querySelectorAll(':scope>button'));const pan=document.createElement('div');pan.className='pan';const n=room.querySelector('.nav');n?n.append(bar):room.prepend(bar);scene.before(pan);pan.append(scene);
 bar.addEventListener('click',()=>{x=50;y=45});
 extra.querySelectorAll('#bubble,#note').forEach(el=>new MutationObserver(()=>say_(scene,el.textContent)).observe(el,{childList:true}))}).observe(extra,{childList:true})}
 </script>
@@ -897,6 +897,29 @@ requestAnimationFrame(()=>{vbody.style.minHeight='';viewer.scrollTop=y})}}
 {// сайт «Сундычатка» внутри Подгрибочников (папка syn)
 window.syn=()=>{vtitle.textContent='Сундычатка';vtext.textContent='';vbody.innerHTML='<iframe class="syn" src="syn/index.html" title="Сундычатка"></iframe>';viewer.showModal()};
 ROOMS.grib.extra='<button onclick="syn()">Сайт «Сундычатка»</button>'+ROOMS.grib.extra}
+</script>
+<style>
+/* одна верхняя панель с кнопками: отдельный слой, не уезжает и не наезжает */
+dialog{scroll-padding-top:70px}
+dialog .nav,#room:has(#can) .nav{position:sticky;top:0;z-index:10;width:100%;margin:0 0 8px;padding:6px 0;box-sizing:border-box;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;background:var(--card)}
+.nav .bar{position:static;order:-1;margin:0 auto 0 0;gap:6px}
+#room h2,#viewer h2{margin-right:0}
+@media (max-width:600px){
+/* на телефоне окно на весь экран, а не шторка у нижнего края */
+dialog{margin:0;width:100vw!important;height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;border:0;border-radius:0;padding:0 8px calc(env(safe-area-inset-bottom,0px) + 8px);overscroll-behavior:contain}
+dialog .nav,#room:has(#can) .nav{padding:calc(env(safe-area-inset-top,0px) + 6px) 0 6px}
+dialog h2{font-size:1.4rem}
+dialog .nav button,#room:has(#can) .nav button{font-size:.8em;padding:4px 9px}
+.nav .bar{gap:5px}
+/* игра помещается в один экран */
+#room:has(#can) h2{margin:0 0 4px}
+#jbar{padding:6px}
+#can canvas{width:min(100%,max(220px,calc((100vh - 350px)*.9)));width:min(100%,max(220px,calc((100dvh - 350px)*.9)))}
+}
+</style>
+<script>
+// окно всегда открывается с самого верха
+for(const d of[room,viewer]){const open=d.showModal.bind(d);d.showModal=()=>{if(!d.open)open();d.scrollTop=0}}
 </script>
 </body>
 </html>
