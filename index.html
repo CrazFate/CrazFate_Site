@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Мир CrazFate</title>
+<link rel="icon" type="image/svg+xml" id="fav">
+<script>
+// значок-огонёк: 5 цветов по очереди, новый каждые 3 часа (меняй HOURS)
+(()=>{const HOURS=3,C=[['#ff7a1a','#ffd84d'],['#2fbf4a','#d6ff7a'],['#2b8cff','#9fe8ff'],['#9b4dff','#e6b8ff'],['#ff3d6e','#ffb3c1']];
+let last;const paint=()=>{const i=Math.floor((Date.now()/36e5-new Date().getTimezoneOffset()/60)/HOURS)%C.length;if(i===last)return;last=i;const[a,b]=C[i];
+fav.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="${a}" stroke="#14202a" stroke-width="3" stroke-linejoin="round" d="M34 3C36 15 54 22 54 40C54 53 44 61 32 61S10 53 10 41C10 32 15 26 19 21C20 27 23 30 26 31C22 19 27 9 34 3Z"/><path fill="${b}" d="M33 29C35 37 44 41 44 49C44 55 39 58 32 58S21 55 21 49C21 43 25 40 27 36C28 40 30 41 31 42C30 37 31 33 33 29Z"/></svg>`)};
+paint();setInterval(paint,6e4);document.addEventListener('visibilitychange',paint)})();
+</script>
 <meta name="claude:search" content="Интерактивная скетч-карта выдуманного города с четырьмя комнатами из жизни CrazFate. Нажимайте на места и предметы, читайте переписки и ищите пасхалки.">
 <link href="https://fonts.googleapis.com/css2?family=Neucha&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
 <style>
