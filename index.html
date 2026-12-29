@@ -87,7 +87,7 @@ const s=ground+list.sort((a,b)=>a[0]-b[0]).map(a=>a[1]).join('');
 map.innerHTML=`<defs><linearGradient id="fire" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d9ff8a"/><stop offset=".45" stop-color="#5ee08a"/><stop offset="1" stop-color="#48cfe8"/></linearGradient></defs><g transform="translate(720 0) scale(${sx} 1) translate(-720 0)">${fire(2.4,'url(#fire)',0)}${fire(1.95,'#7ee86f',.4)}${fire(1.6,'#d9ff8a',.8)}</g>${s}<g class="front">${[180,330,480,640,800,960,1110,1260].map((u,i)=>{const x=720+(u-720)*sx;const y=1620-Math.abs(u-720)*.3,h=130+i%3*50;return `<path class="tongue" style="animation-delay:-${i*.3}s" d="M${x-70} ${y}C${x-90} ${y-h*.6} ${x} ${y-h*.6} ${x+10} ${y-h}C${x+20} ${y-h*.5} ${x+100} ${y-h*.5} ${x+70} ${y}Q${x} ${y+60} ${x-70} ${y}Z"/>`}).join('')}</g><text x="330" y="${river(330)+10}">река Днепр</text>`
 let z=1;
 window.zoom=function(k){const cx=(view.scrollLeft+view.clientWidth/2)/view.scrollWidth,cy=(view.scrollTop+view.clientHeight/2)/view.scrollHeight;
-z=Math.min(4,Math.max(1,z*k));map.style.width=map.style.height=z*100+'%';
+z=Math.min(matchMedia('(pointer:coarse)').matches?2.4:4,Math.max(1,z*k));map.style.width=map.style.height=z*100+'%';
 view.scrollTo(cx*view.scrollWidth-view.clientWidth/2,cy*view.scrollHeight-view.clientHeight/2)}
 if(A<.8)zoom(1.8);}
 </script>
@@ -368,8 +368,9 @@ ROOMS.game={name:'Жясть-game',text:'Моя игра про банки: пр
 let x=50,y=30,timer;
 extra.addEventListener('click',e=>{const h=e.target.closest('.hot');if(h){x=parseFloat(h.style.left);y=parseFloat(h.style.top)}},true);
 const say_=(scene,text)=>{let c=scene.querySelector('.cloud');if(c)c.remove();c=document.createElement('div');c.className='cloud'+(y<40?' below':'');c.textContent=text;c.style.left=Math.max(30,Math.min(70,x))+'%';c.style.top=(y<40?y+7:y-7)+'%';c.onclick=()=>c.remove();scene.append(c);const pan=scene.parentNode;if(pan.classList.contains('big')){c.classList.add('below');c.style.left=(pan.scrollLeft+pan.clientWidth/2)/scene.offsetWidth*100+'%';c.style.top=(pan.scrollTop+40)/scene.offsetHeight*100+'%'}clearTimeout(timer);timer=setTimeout(()=>c.remove(),Math.max(5000,text.length*90))};
-new MutationObserver(()=>{const scene=extra.querySelector('.scene');if(!scene||extra.querySelector('.bar'))return;
-const bar=document.createElement('div');bar.className='bar';bar.append(...extra.querySelectorAll(':scope>button'));const pan=document.createElement('div');pan.className='pan';scene.before(bar,pan);pan.append(scene);
+new MutationObserver(()=>{const scene=extra.querySelector('.scene');if(scene&&scene.parentNode.classList.contains('pan'))return;
+room.querySelectorAll(':scope>.bar').forEach(b=>b.remove());if(!scene)return; // старую панель убираем при каждой смене комнаты
+const bar=document.createElement('div');bar.className='bar';bar.append(...extra.querySelectorAll(':scope>button'));const pan=document.createElement('div');pan.className='pan';const n=room.querySelector('.nav');n?n.after(bar):room.prepend(bar);scene.before(pan);pan.append(scene);
 bar.addEventListener('click',()=>{x=50;y=45});
 extra.querySelectorAll('#bubble,#note').forEach(el=>new MutationObserver(()=>say_(scene,el.textContent)).observe(el,{childList:true}))}).observe(extra,{childList:true})}
 </script>
@@ -391,7 +392,7 @@ window.grib=i=>{vtitle.textContent='Подгрибочники';vtext.textConten
 ROOMS.grib.text='Нажми на грибочка с датой.';
 ROOMS.grib.extra='<div class="scene wide"><img src="g/house.webp" alt="Грибной дом в разрезе">'+L.map((l,i)=>{const [d,...n]=l.split(' '),p=P[i%P.length];return '<button class="hot date" data-d="'+d+'" aria-label="'+l+'" title="'+n.join(' ')+'" style="left:'+p[0]/11.52+'%;top:'+p[1]/8.64+'%" onclick="grib('+i+')"></button>'}).join('')+'</div>'}
 </script>
-<style>.nav{position:sticky;top:0;z-index:10;width:fit-content;margin:0 0 -44px auto;display:flex;gap:4px}.nav button{position:static!important;margin:0!important;white-space:nowrap}#viewer h2{margin-right:290px}#room h2{margin-right:190px}@media (max-width:600px){.nav{margin-bottom:4px}#viewer h2,#room h2{margin-right:0}}</style>
+<style>.nav{position:sticky;top:0;z-index:10;box-sizing:border-box;width:fit-content;margin:0 0 -44px auto;display:flex;gap:4px}.nav button{position:static!important;margin:0!important;white-space:nowrap}#viewer h2{margin-right:290px}#room h2{margin-right:190px}@media (max-width:600px){.nav{margin-bottom:4px}#viewer h2,#room h2{margin-right:0}}</style>
 <script>
 {// кнопки перехода всегда наверху
 const nav=d=>{const n=document.createElement('div');n.className='nav';n.append(d.querySelector(':scope>button'));d.prepend(n);return n};
@@ -481,7 +482,7 @@ dialog{width:100vw!important;max-width:100vw!important;box-sizing:border-box;pad
 </style>
 <script>
 {// крупный план на телефоне
-new MutationObserver(()=>setTimeout(()=>{const s=extra.querySelector('.scene'),bar=s&&extra.querySelector('.bar');if(!bar||bar.querySelector('.zbtn'))return;
+new MutationObserver(()=>setTimeout(()=>{const s=extra.querySelector('.scene'),bar=s&&room.querySelector('.bar');if(!bar||bar.querySelector('.zbtn'))return;
 const b=document.createElement('button');b.className='zbtn';b.textContent='Крупнее';b.onclick=()=>{const on=s.classList.toggle('big');s.parentNode.classList.toggle('big',on);b.textContent=on?'Мельче':'Крупнее'};bar.prepend(b)})).observe(extra,{childList:true});
 // подсказки к секретам
 const HINT={tea:'загляни в кружку',nhnd:'присядь на лавочку в парке',sleep:'усни в трамвае',logo:'постучи 5 раз по названию сайта'};
@@ -678,22 +679,22 @@ if(Math.floor(p*12)>Math.floor(was*12)){noise(.18,500,Math.min(1,S.sfx));vibe(15
 if(p>limit)boomNow()};
 let got=false;
 const motion=e=>{if(!cv.isConnected){removeEventListener('devicemotion',motion);motionOn=false;return}
-const lin=e.acceleration&&e.acceleration.x!=null,a=lin?e.acceleration:e.accelerationIncludingGravity;if(!a||a.x==null)return;got=true;
-const m=Math.hypot(a.x,a.y,a.z);g=g*.92+m*.08;
-const j=lin?m:Math.max(0,m-g);acc=acc*.8+j*.2;
-if(acc>3.5)shake(acc/1800)};
+const G=e.accelerationIncludingGravity,lin=!(G&&G.x!=null),a=lin?e.acceleration:G;if(!a||a.x==null)return;got=true;
+const m=Math.hypot(a.x,a.y,a.z);g=g?g*.92+m*.08:m;
+const j=lin?m:Math.abs(m-g);acc=acc*.8+j*.2;
+if(acc>2)shake(acc/2500)};
 const shakeBtn=btn(touch?'Трясти телефоном':'Потрясти банку',async()=>{
 if(touch&&!motionOn){if(!isSecureContext){shakeBtn.textContent='Датчику нужен HTTPS';return}try{
 if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission){if(await DeviceMotionEvent.requestPermission()!=='granted')throw Error()}
 addEventListener('devicemotion',motion);motionOn=true;shakeBtn.textContent='Проверяю датчик…';setTimeout(()=>{if(got)shakeBtn.textContent='Датчик включён ✓';else{motionOn=false;removeEventListener('devicemotion',motion);shakeBtn.textContent='Датчик не отвечает'}},1500);return
 }catch(e){shakeBtn.textContent='Датчик недоступен — тряси рукой'}}
-shake(.08)});
+shake(.035)});
 const swapBtn=btn('Сменить',()=>{curSkin=randSkin();S.skin=curSkin;save()});
 swapBtn.disabled=pool().length<=1;swapBtn.title='Случайная банка из включённых в гардеробе';
 screen('',btn('Новая банка',fresh),shakeBtn,swapBtn).prepend(cv);
 const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*400/r.width,(e.clientY-r.top)*440/r.height]};
 cv.onpointerdown=e=>{audio();cv.setPointerCapture(e.pointerId);const[a,b]=at(e);drag={a,b,moved:0}};
-cv.onpointermove=e=>{if(!drag)return;const[a,b]=at(e),d=Math.hypot(a-drag.a,b-drag.b);drag.a=a;drag.b=b;drag.moved+=d;if(drag.moved>25)shake(d/3000)};
+cv.onpointermove=e=>{if(!drag)return;const[a,b]=at(e),d=Math.hypot(a-drag.a,b-drag.b);drag.a=a;drag.b=b;drag.moved+=d;if(drag.moved>25)shake(d/9000)};
 cv.onpointercancel=()=>drag=null;
 cv.onpointerup=e=>{if(!drag)return;const tap=drag.moved<=25;drag=null;if(!tap)return;const[a,b]=at(e);
 if(guy&&a>270&&b>330){if(!guy.met){guy.met=1;S.meet++;save()}guy.text=TALES[Math.floor(Math.random()*TALES.length)];guy.t=300;return}
@@ -860,7 +861,7 @@ g.onclick=locked;g.onkeydown=e=>{if(e.key=='Enter'||e.key==' ')locked()}}
 <style>
 html,dialog{touch-action:pan-x pan-y}
 #vbody iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:8px}
-.bar{position:static;justify-content:center;margin-bottom:4px}
+.bar{position:sticky;top:40px;z-index:8;justify-content:center;margin-bottom:4px}
 .pan{position:relative}
 @media (max-width:600px){.pan.big{max-height:56vh;overflow:auto}}
 .pan~#bubble,.pan~#note{display:none}
@@ -868,5 +869,34 @@ html,dialog{touch-action:pan-x pan-y}
 body:has(dialog[open]) #map *{animation-play-state:paused}
 @media (pointer:coarse){svg .tongue,svg .spark{animation:none}#altar .lick{display:none}}
 </style>
+<style>
+*{-webkit-tap-highlight-color:transparent}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}img{-webkit-user-drag:none}
+:focus:not(:focus-visible){outline:none}
+#vbody img{width:100%;height:46vh;max-height:none;object-fit:contain}
+.hot{z-index:2}
+@media (pointer:coarse){
+#map .place:hover,#map .place:focus{filter:none}
+#map .front{opacity:1}#map .front path{fill-opacity:.7}
+.hot::after{box-shadow:0 0 0 2px #2a1c14}}
+@media (max-width:600px){
+dialog{margin:auto 0 0;max-height:calc(100dvh - 120px)}
+.nav{width:auto;margin:0 0 6px;padding:8px;top:0;justify-content:flex-end;background:var(--card)}
+.bar{top:50px}}
+@media (max-height:500px){header{display:none}dialog{margin:0;max-height:100dvh;box-sizing:border-box}#vbody img{height:30vh}}
+</style>
+<script>
+{// листание фото не должно перекидывать наверх
+const base=window.show;
+window.show=()=>{const y=viewer.scrollTop;vbody.style.minHeight=vbody.offsetHeight+'px';base();viewer.scrollTop=y;
+requestAnimationFrame(()=>{vbody.style.minHeight='';viewer.scrollTop=y})}}
+</script>
+<style>#vbody iframe.syn{aspect-ratio:auto;height:70vh;background:#fff}#viewer:has(iframe.syn){width:min(1100px,96vw)}#viewer:has(iframe.syn) #vtext{display:none}</style>
+<script>
+{// сайт «Сундычатка» внутри Подгрибочников (папка syn)
+window.syn=()=>{vtitle.textContent='Сундычатка';vtext.textContent='';vbody.innerHTML='<iframe class="syn" src="syn/index.html" title="Сундычатка"></iframe>';viewer.showModal()};
+ROOMS.grib.extra='<button onclick="syn()">Сайт «Сундычатка»</button>'+ROOMS.grib.extra}
+</script>
 </body>
 </html>
