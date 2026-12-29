@@ -159,7 +159,7 @@ const HOT=[[590,470,'Окно трамвая','Отличное место, чт
 const STOPS=['«Почти дома»','«Где это я»','«Ещё пять минут»','«Конечная Вселенной»'];
 let n=0,busy;
 window.ride=i=>{bubble.textContent=HOT[i][2]+': '+HOT[i][3]};
-window.nap=()=>{if(busy)return;busy=1;dream.style.opacity=1;setTimeout(()=>{dream.style.opacity=0;busy=0;bubble.textContent='Проснулся на остановке '+STOPS[n++%STOPS.length]+'. Свою, конечно, проехал.';unlock('sleep')},2600)};
+window.nap=()=>{if(busy)return;busy=1;const d=dream;d.style.opacity=1;setTimeout(()=>{d.style.opacity=0;busy=0;if(!d.isConnected)return;bubble.textContent='Проснулся на остановке '+STOPS[n++%STOPS.length]+'. Свою, конечно, проехал.';unlock('sleep')},2600)};
 const snow=Array.from({length:40},(_,i)=>'<span class="flake" style="left:'+(i*37%100)+'%;animation-duration:'+(5+i%6)+'s;animation-delay:-'+(i*1.7%9)+'s"></span>').join('');
 Object.assign(ROOMS.tram,{text:'Нажимай на огоньки. Или усни, как положено.',items:[],extra:
 '<div class="scene wide"><img src="'+SRC+'" alt="Красно-белый трамвай 1277 в зимнем дворе">'+snow+HOT.map((h,i)=>'<button class="hot" style="left:'+h[0]/12.48+'%;top:'+h[1]/8.32+'%" aria-label="'+h[2]+'" onclick="ride('+i+')"></button>').join('')+'<div id="dream">Zzz…</div></div><p id="bubble" aria-live="polite">Следующая остановка: сон.</p><button onclick="nap()">Уснуть</button>'})}
@@ -367,7 +367,12 @@ ROOMS.game={name:'Жясть-game',text:'Моя игра про банки: пр
 {// ОБЛАЧКА: реплики и заметки всплывают поверх картинки, кнопки плавают сверху
 let x=50,y=30,timer;
 extra.addEventListener('click',e=>{const h=e.target.closest('.hot');if(h){x=parseFloat(h.style.left);y=parseFloat(h.style.top)}},true);
-const say_=(scene,text)=>{let c=scene.querySelector('.cloud');if(c)c.remove();c=document.createElement('div');c.className='cloud'+(y<40?' below':'');c.textContent=text;c.style.left=Math.max(30,Math.min(70,x))+'%';c.style.top=(y<40?y+7:y-7)+'%';c.onclick=()=>c.remove();scene.append(c);const pan=scene.parentNode;if(pan.classList.contains('big')){c.classList.add('below');c.style.left=(pan.scrollLeft+pan.clientWidth/2)/scene.offsetWidth*100+'%';c.style.top=(pan.scrollTop+40)/scene.offsetHeight*100+'%'}clearTimeout(timer);timer=setTimeout(()=>c.remove(),Math.max(5000,text.length*90))};
+const fit=(c,scene,pan)=>{const big=pan.classList.contains('big'),top=(big?pan.scrollTop:0)+6,room_=(big?pan.clientHeight:scene.clientHeight)-12;
+c.style.maxHeight=room_+'px';c.style.overflowY='auto';const h=c.offsetHeight,below=c.classList.contains('below'),was=c.offsetTop-(below?0:h),now=Math.max(top,Math.min(was,top+room_-h));
+if(now!==was){c.style.top=(now+(below?0:h))+'px';c.classList.add('moved')}
+const w=c.offsetWidth,left=(big?pan.scrollLeft:0)+6,wide=(big?pan.clientWidth:scene.clientWidth)-12,x0=c.offsetLeft,x1=Math.max(left+w/2,Math.min(x0,left+wide-w/2));
+if(Math.abs(x1-x0)>1){c.style.width=w+'px';c.style.left=x1+'px';c.classList.add('moved')}};
+const say_=(scene,text)=>{let c=scene.querySelector('.cloud');if(c)c.remove();c=document.createElement('div');c.className='cloud'+(y<40?' below':'');c.textContent=text;c.style.left=Math.max(30,Math.min(70,x))+'%';c.style.top=(y<40?y+7:y-7)+'%';c.onclick=()=>c.remove();scene.append(c);const pan=scene.parentNode;requestAnimationFrame(()=>fit(c,scene,pan));if(pan.classList.contains('big')){c.classList.add('below');c.style.left=(pan.scrollLeft+pan.clientWidth/2)/scene.offsetWidth*100+'%';c.style.top=(pan.scrollTop+40)/scene.offsetHeight*100+'%'}clearTimeout(timer);timer=setTimeout(()=>c.remove(),Math.max(5000,text.length*90))};
 new MutationObserver(()=>{const scene=extra.querySelector('.scene');if(scene&&scene.parentNode.classList.contains('pan'))return;
 room.querySelectorAll('.bar').forEach(b=>b.remove());if(!scene)return; // старую панель убираем при каждой смене комнаты
 const bar=document.createElement('div');bar.className='bar';bar.append(...extra.querySelectorAll(':scope>button'));const pan=document.createElement('div');pan.className='pan';const n=room.querySelector('.nav');n?n.append(bar):room.prepend(bar);scene.before(pan);pan.append(scene);
@@ -896,7 +901,7 @@ requestAnimationFrame(()=>{vbody.style.minHeight='';viewer.scrollTop=y})}}
 <script>
 {// сайт «Сундычатка» внутри Подгрибочников (папка syn)
 window.syn=()=>{vtitle.textContent='Сундычатка';vtext.textContent='';vbody.innerHTML='<iframe class="syn" src="syn/index.html" title="Сундычатка"></iframe>';viewer.showModal()};
-ROOMS.grib.extra='<button onclick="syn()">Сайт «Сундычатка»</button>'+ROOMS.grib.extra}
+ROOMS.grib.extra='<button onclick="syn()">Сундычатка</button>'+ROOMS.grib.extra}
 </script>
 <style>
 /* одна верхняя панель с кнопками: отдельный слой, не уезжает и не наезжает */
@@ -916,6 +921,14 @@ dialog .nav button,#room:has(#can) .nav button{font-size:.8em;padding:4px 9px}
 #jbar{padding:6px}
 #can canvas{width:min(100%,max(220px,calc((100vh - 390px)*.9)));width:min(100%,max(220px,calc((100dvh - 390px)*.9)))}
 }
+</style>
+<style>
+/* «Выйти на карту» всегда в первой строке справа */
+dialog .nav,#room:has(#can) .nav{flex-wrap:nowrap;align-items:flex-start}
+.nav>button{flex:none}
+.nav .bar{flex:1;min-width:0;justify-content:flex-start}
+.cloud.moved::before,.cloud.moved::after{display:none}
+@media (max-width:400px){dialog .nav,#room:has(#can) .nav,.nav .bar{gap:3px}dialog .nav button,#room:has(#can) .nav button{font-size:.75em;padding:4px 6px}}
 </style>
 <script>
 // после закрытия окна заставляем телефон заново нарисовать карту (иначе остаётся «квадрат» из старого куска)
